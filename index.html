@@ -78,10 +78,16 @@ h2{font-size:25px;padding:28px 0 10px}
 .idline{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-top:12px}
 .idline .num{font-size:34px;line-height:1;color:var(--gold)}
 .act{min-height:46px;padding:0 18px;background:var(--neon);color:var(--ink);font-weight:700}
-.items{display:grid;grid-template-columns:repeat(auto-fill,minmax(74px,1fr));gap:12px 8px}
-.items div{text-align:center;font-size:14px;line-height:1.15;min-width:0;overflow-wrap:anywhere}
-.items .pic,.pic.item{object-fit:contain;padding:5px;background:color-mix(in srgb,var(--slot,#17493f) 38%,var(--ink));border-bottom:3px solid var(--slot,var(--line))}
-.items .pic{width:58px;height:58px;margin:0 auto 5px}
+.items{display:grid;grid-template-columns:repeat(auto-fill,minmax(76px,1fr));gap:8px}
+.items>div{text-align:center;font-size:14px;line-height:1.1;min-width:0;overflow-wrap:anywhere}
+/* Карточка предмета как в магазине игры: цвет типа, рисунок, тир в углу */
+.card{position:relative;width:54px;height:54px;overflow:hidden;border-radius:5px;background:linear-gradient(var(--hi,#cfe5dc),var(--lo,#4c8576));color:var(--ink)}
+.card .pic{width:100%;height:100%;object-fit:contain;background:none;color:var(--ink)}
+.card .glyph{padding:15%;filter:brightness(0)}
+.card b{position:absolute;right:0;top:0;min-width:17px;padding:1px 4px 2px;border-radius:0 0 0 5px;background:rgb(4 17 15/.82);color:var(--cream);font-size:12px;line-height:1.15;text-align:center}
+.items>div{overflow:hidden;border-radius:7px;background:var(--panel);display:flex;flex-direction:column}
+.items .card{width:100%;height:auto;aspect-ratio:1;border-radius:0}
+.items span{flex:1;display:grid;place-items:center;padding:5px 3px 6px;min-height:42px;font-weight:600}
 .grid{overflow-x:auto;scrollbar-width:none;margin:0 -16px;padding:0 16px}
 .grid table{border-collapse:separate;border-spacing:2px;font-size:15px}
 .grid th{position:sticky;left:0;background:var(--deep);text-align:left;font-weight:600;padding:0 8px;max-width:118px;line-height:1.1}
@@ -114,7 +120,7 @@ nav button[aria-current=page]{color:var(--neon);font-weight:700}
 const API = "https://api.deadlock-api.com";
 const CHANNEL = "https://t.me/cybersport_deadl0ck";
 const MIN = 100;
-const SLOTS = {weapon: ["Оружие", "#e0913c"], vitality: ["Живучесть", "#7fbf4d"], spirit: ["Дух", "#a977e0"]};
+const SLOTS = {weapon: ["Оружие", "#f6d9ac", "#cf8738"], vitality: ["Живучесть", "#dcedb4", "#78a93f"], spirit: ["Дух", "#e3d2f8", "#9166c8"]};
 const RANKS = ["Initiate", "Seeker", "Acolyte", "Sentinel", "Mystic", "Ritualist", "Emissary", "Oracle", "Phantom", "Ascendant", "Eternus"];
 const REGIONS = [["Europe", "Европа"], ["NAmerica", "Сев. Америка"], ["Asia", "Азия"], ["SAmerica", "Юж. Америка"], ["Oceania", "Океания"]];
 const tg = window.Telegram && window.Telegram.WebApp, inTg = !!(tg && tg.initData);
@@ -138,12 +144,16 @@ async function request(url) {
   try {
     for (let attempt = 0; ; attempt++) {
       const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 25000);
+      let problem;
       try {
         const r = await fetch(url, {signal: stop.signal});
         if (r.ok) return await r.json();
-        if (attempt || ![429, 503].includes(r.status)) throw new Error("HTTP " + r.status);
-      } finally { clearTimeout(timer); }
-      await pause(1500);
+        problem = new Error("HTTP " + r.status);
+        problem.final = r.status < 500 && r.status !== 429;      // такую ошибку повтор не исправит
+      } catch (e) { problem = e; }
+      finally { clearTimeout(timer); }
+      if (problem.final || attempt === 2) throw problem;
+      await pause(1000 * (attempt + 1));
     }
   } finally { free(); }
 }
@@ -243,8 +253,20 @@ function heroPic(h, big, cls = "") {
   return picture(big ? [...card, ...small] : [...small, ...card], h.name, cls);
 }
 function itemPic(i) {
-  const s = SLOTS[i.item_slot_type];
-  return picture([i.shop_image_small_webp, i.shop_image_small, i.image_webp, i.image], i.name, "item", s ? "--slot:" + s[1] : "");
+  const s = SLOTS[i.item_slot_type], roman = ["", "I", "II", "III", "IV", "V"][i.item_tier];
+  const box = el("div", {class: "card", style: s ? `--hi:${s[1]};--lo:${s[2]}` : ""}), full = [i.shop_image_webp, i.shop_image].filter(Boolean);
+  const draw = (list, cls, next) => {
+    const src = list.shift();
+    if (!src) return next();
+    const img = el("img", {class: "pic " + cls, src, alt: "", loading: "lazy"});
+    img.onerror = () => { img.remove(); draw(list, cls, next); };
+    box.prepend(img);
+  };
+  // Сначала картинка из магазина, если её нет, то значок, если нет и его, то буква
+  draw(full, "", () => draw([i.shop_image_small_webp, i.shop_image_small, i.image_webp, i.image].filter(Boolean), "glyph",
+    () => box.prepend(el("div", {class: "pic", "aria-hidden": "true"}, i.name[0]))));
+  if (roman) box.append(el("b", {}, roman));
+  return box;
 }
 function scale(wr) {
   const w = Math.min(Math.abs(wr - 50) * 5, 50);
@@ -354,8 +376,8 @@ const screens = {
           el("button", {class: "act", onclick: () => copy(String(p.id))}, "Скопировать ID"))),
       el("p", {class: "foot", style: "padding-top:12px"}, "Вставьте ID в поиск билдов в игре."),
       abilityGrid(info, all),
-      groups.map(g => [el("h2", {}, g.name || "Предметы"), g.optional ? el("p", {class: "sub", style: "padding-bottom:10px"}, "По ситуации") : null,
-        el("div", {class: "items"}, g.items.map(i => el("div", {}, itemPic(i), i.name)))]),
+      groups.map(g => [el("h2", {}, groupName(g.name)), g.optional ? el("p", {class: "sub", style: "padding-bottom:10px"}, "По ситуации") : null,
+        el("div", {class: "items"}, g.items.map(i => el("div", {}, itemPic(i), el("span", {}, i.name))))]),
       el("button", {class: "frame plaque", onclick: () => go("hero", {id: h.id})}, "Всё о герое " + h.name), footer()];
   },
   async items(p) {
@@ -407,6 +429,16 @@ const screens = {
           el("div", {class: "name " + (g.win ? "gold" : "red")}, g.win ? "Победа" : "Поражение")))] : empty("Матчей не видно. Возможно, их нет в базе или профиль закрыт."), footer()];
   }
 };
+// Стандартные разделы приходят служебными именами вроде #Citadel_HeroBuilds_EarlyGame
+function groupName(name) {
+  if (!name) return "Предметы";
+  if (name[0] !== "#") return name;
+  const key = name.toLowerCase();
+  for (const [part, title] of [["early", "Начало игры"], ["lane", "Линия"], ["mid", "Середина игры"], ["late", "Поздняя игра"], ["core", "Основа"], ["situational", "По ситуации"]])
+    if (key.includes(part)) return title;
+  return "Предметы";
+}
+const times = n => n >= 1e6 ? (n / 1e6).toFixed(1).replace(".", ",") + " млн" : n >= 1e3 ? Math.round(n / 1e3) + " тыс." : String(n);
 function itemBlocks(rows, p, limit, total) {
   const chosen = p.slot || "";
   rows = rows.filter(r => !chosen || r.item.item_slot_type === chosen);
@@ -414,7 +446,7 @@ function itemBlocks(rows, p, limit, total) {
   return [tabs([["", "Все"], ...Object.entries(SLOTS).map(([k, v]) => [k, v[0]])], chosen, v => set({slot: v})),
     tiers.length ? tiers.map(t => [el("h2", {}, "Тир " + t), rows.filter(r => r.item.item_tier === t).slice(0, limit).map(r =>
       el("div", {class: "row"}, itemPic(r.item), el("div", {}, el("div", {class: "name"}, r.item.name),
-        el("div", {class: "sub"}, total ? `в ${pct(Math.min(100, 100 * r.n / total), 0)} игр, на ${r.min}-й мин` : `${matches(r.n)}, на ${r.min}-й мин`)), wrBox(r.wr, 0)))]) : empty(FEW)];
+        el("div", {class: "sub"}, total ? `в ${pct(Math.min(100, 100 * r.n / total), 0)} игр, на ${r.min}-й мин` : `покупок: ${times(r.n)}, на ${r.min}-й мин`)), wrBox(r.wr, 0)))]) : empty(FEW)];
 }
 function abilityGrid(info, all) {
   const steps = ((info.details.ability_order || {}).currency_changes || []).filter(s => all.has(s.ability_id));
