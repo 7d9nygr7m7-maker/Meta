@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Мета Deadlock</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Forum&family=Sofia+Sans+Condensed:wght@400;600;700&display=swap">
+<style>
+:root{--night:#17332f;--deep:#10262a;--line:#345650;--paper:#f0e4c9;--dim:#a9bbae;--lamp:#eeb04c;--brick:#e87f63;
+  --top:calc(var(--tg-safe-area-inset-top,0px) + var(--tg-content-safe-area-inset-top,0px));
+  --bot:var(--tg-safe-area-inset-bottom,env(safe-area-inset-bottom,0px))}
+*{box-sizing:border-box;margin:0}
+html{background:var(--night);-webkit-text-size-adjust:100%}
+body{color:var(--paper);font:400 17px/1.35 "Sofia Sans Condensed","Roboto Condensed","Arial Narrow",sans-serif;
+  font-variant-numeric:tabular-nums;max-width:640px;margin:auto;padding:var(--top) 16px calc(76px + var(--bot))}
+button,input{font:inherit;color:inherit;background:none;border:0;border-radius:0}
+button{cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+:focus-visible{outline:2px solid var(--lamp);outline-offset:2px}
+h1{font:400 38px/1 Forum,Georgia,serif;padding:20px 0 14px}
+h2{font:400 25px/1.1 Forum,Georgia,serif;padding:26px 0 8px}
+.bar{display:flex;flex-wrap:wrap;gap:4px 20px;border-bottom:1px solid var(--line)}
+.bar button{min-height:44px;color:var(--dim);border-bottom:3px solid transparent}
+.bar button[aria-pressed=true]{color:var(--paper);font-weight:600;border-color:var(--lamp)}
+.bar .rank{margin-left:auto}
+input{width:100%;height:46px;padding:0 12px;margin-bottom:6px;background:var(--deep);font-size:17px}
+input::placeholder{color:var(--dim)}
+.row{display:grid;grid-template-columns:44px 1fr auto;gap:0 12px;align-items:center;width:100%;min-height:62px;
+  padding:7px 0;text-align:left;border-bottom:1px solid var(--line)}
+.pic{width:44px;height:44px;object-fit:cover;background:var(--deep);display:grid;place-items:center;font:400 22px Forum,serif;color:var(--dim)}
+.pic.item{object-fit:contain;padding:5px;border-left:3px solid var(--slot,var(--line))}
+.name{font-weight:600;font-size:19px;line-height:1.15}
+.sub{color:var(--dim);font-size:15px}
+.wr{font-weight:700;font-size:21px;text-align:right}
+.up{color:var(--lamp)}.down{color:var(--brick)}
+/* Шкала: середина это 50%, полоса уходит вправо или влево */
+.scale{position:relative;height:5px;margin-top:6px;background:var(--deep)}
+.scale::after{content:"";position:absolute;left:50%;top:-3px;width:1px;height:11px;background:var(--dim)}
+.scale i{position:absolute;top:0;height:100%;background:var(--lamp)}
+.scale i.neg{background:var(--brick)}
+.key{display:flex;justify-content:space-between;color:var(--dim);font-size:15px;padding:10px 0 4px}
+.head{display:grid;grid-template-columns:96px 1fr;gap:16px;align-items:end;padding-top:20px}
+.head .pic{width:96px;height:118px;font-size:48px;object-position:top}
+.head h1{padding:0 0 8px}
+.head .wr{font-size:34px;line-height:1;text-align:left}
+.facts{display:grid;grid-template-columns:repeat(3,auto);justify-content:space-between;gap:12px;padding:16px 0 8px}
+.facts dt{color:var(--dim);font-size:15px}.facts dd{margin:0;font-weight:600;font-size:19px}
+.back{min-height:44px;color:var(--lamp);padding-top:8px}
+.note{padding:40px 0;color:var(--dim)}
+.note button{display:block;margin-top:14px;min-height:46px;padding:0 20px;background:var(--lamp);color:var(--deep);font-weight:700}
+.foot{color:var(--dim);font-size:15px;padding:22px 0}
+nav{position:fixed;z-index:2;left:0;right:0;bottom:0;display:flex;justify-content:center;background:var(--deep);padding-bottom:var(--bot)}
+nav button{flex:1;max-width:213px;height:56px;color:var(--dim)}
+nav button[aria-current=page]{color:var(--lamp);font-weight:700}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<nav id="nav"></nav>
+<script>
+"use strict";
+const API = "https://api.deadlock-api.com";
+const CHANNEL = "https://t.me/cybersport_deadl0ck";
+const DAYS = 14, MIN = 100, HIGH = 91;          // 91 = Phantom 1
+const SLOTS = {weapon: ["Оружие", "#e39a4a"], vitality: ["Живучесть", "#8cc56a"], spirit: ["Дух", "#c79be8"]};
+const tg = window.Telegram && window.Telegram.WebApp;
+const app = document.getElementById("app"), nav = document.getElementById("nav");
+const state = {tab: "heroes", hero: null, part: "matchups", sort: "wr", high: false, slot: "", query: ""};
+let turn = 0, listScroll = 0;
+
+/* Данные */
+const cache = new Map();
+function load(path, params = {}) {
+  const url = new URL(API + path);
+  for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
+  if (path.includes("/analytics/")) {
+    url.searchParams.set("min_unix_timestamp", (Math.floor(Date.now() / 864e5) - DAYS) * 86400);
+    if (state.high) url.searchParams.set("min_average_badge", HIGH);
+  }
+  const key = url.href;
+  if (!cache.has(key)) {
+    const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 25000);
+    const job = fetch(key, {signal: stop.signal})
+      .then(r => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+      .finally(() => clearTimeout(timer));
+    job.catch(() => cache.delete(key));
+    cache.set(key, job);
+  }
+  return cache.get(key);
+}
+const byId = rows => new Map(rows.map(r => [r.id, r]));
+const getHeroes = async () => byId(await load("/v1/assets/heroes", {only_active: true}));
+async function getMeta() {
+  const [heroes, rows] = await Promise.all([getHeroes(), load("/v1/analytics/hero-stats")]);
+  const total = rows.reduce((s, r) => s + r.matches, 0) || 1;
+  return rows.filter(r => heroes.has(r.hero_id) && r.matches >= MIN).map(r => ({
+    hero: heroes.get(r.hero_id), n: r.matches, wr: 100 * r.wins / r.matches, pick: 1200 * r.matches / total,
+    kda: ["kills", "deaths", "assists"].map(k => (r["total_" + k] / r.matches).toFixed(1).replace(".", ","))
+  }));
+}
+async function getItems(hero) {
+  const [all, rows] = await Promise.all([load("/v1/assets/items"),
+    load("/v1/analytics/item-stats", hero ? {hero_ids: hero} : {})]);
+  const items = byId(all.filter(i => i.type === "upgrade" && i.shopable && !i.disabled));
+  return rows.filter(r => items.has(r.item_id) && r.matches >= MIN)
+    .map(r => ({item: items.get(r.item_id), n: r.matches, wr: 100 * r.wins / r.matches, min: Math.round(r.avg_buy_time_s / 60)}))
+    .sort((a, b) => b.n - a.n);
+}
+async function getMatchups(id) {
+  const [heroes, rows] = await Promise.all([getHeroes(), load("/v1/analytics/hero-counter-stats", {same_lane_filter: false})]);
+  return rows.filter(r => r.hero_id === id && heroes.has(r.enemy_hero_id) && r.matches_played >= MIN)
+    .map(r => ({hero: heroes.get(r.enemy_hero_id), wr: 100 * r.wins / r.matches_played})).sort((a, b) => b.wr - a.wr);
+}
+
+/* Кирпичики интерфейса */
+function el(tag, props = {}, ...kids) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (k === "class") node.className = v;
+    else if (k === "style") node.style.cssText = v;
+    else if (k.startsWith("on")) node.addEventListener(k.slice(2), v);
+    else if (v !== null) node.setAttribute(k, v);
+  }
+  node.append(...kids.flat().filter(k => k !== null));
+  return node;
+}
+const pct = (n, d = 1) => n.toFixed(d).replace(".", ",") + "%";
+const side = wr => wr >= 50 ? "up" : "down";
+function picture(sources, name, cls = "", style = "") {
+  const list = sources.filter(s => typeof s === "string" && s.startsWith("https://"));
+  const blank = () => el("div", {class: "pic " + cls, style, "aria-hidden": "true"}, name[0]);
+  if (!list.length) return blank();
+  const img = el("img", {class: "pic " + cls, style, src: list.shift(), alt: "", loading: "lazy"});
+  img.onerror = () => list.length ? img.src = list.shift() : img.replaceWith(blank());
+  return img;
+}
+function heroPic(h, big) {
+  const i = h.images || {};
+  const small = [i.icon_image_small_webp, i.icon_image_small], card = [i.icon_hero_card_webp, i.icon_hero_card];
+  return picture(big ? [...card, ...small] : [...small, ...card], h.name);
+}
+function scale(wr) {
+  const w = Math.min(Math.abs(wr - 50) * 5, 50);       // 10 процентных пунктов = половина шкалы
+  return el("div", {class: "scale"}, el("i", {class: wr < 50 ? "neg" : "", style: `width:${w}%;left:${wr < 50 ? 50 - w : 50}%`}));
+}
+const key = () => el("div", {class: "key"}, el("span", {}, "проигрывает"), el("span", {}, "50%"), el("span", {}, "побеждает"));
+function heroRow(h, wr, sub) {
+  return el("button", {class: "row", onclick: () => openHero(h.id)}, heroPic(h),
+    el("div", {}, el("div", {class: "name"}, h.name), sub ? el("div", {class: "sub"}, sub) : null, scale(wr)),
+    el("div", {class: "wr " + side(wr)}, pct(wr)));
+}
+function choice(options, current, pick) {
+  return options.map(([value, label]) =>
+    el("button", {"aria-pressed": String(value === current), onclick: () => pick(value)}, label));
+}
+const rankButton = () => el("button", {class: "rank", "aria-pressed": String(state.high),
+  onclick: () => set({high: !state.high})}, "Phantom+");
+const footer = () => el("p", {class: "foot"}, `За ${DAYS} дней, ${state.high ? "ранг Phantom и выше" : "все ранги"}. Данные: deadlock-api.com`);
+const empty = text => el("p", {class: "note"}, text);
+
+/* Экраны */
+async function heroesScreen() {
+  const meta = (await getMeta()).sort((a, b) => b[state.sort] - a[state.sort]);
+  const list = el("div");
+  const draw = () => {
+    const q = state.query.trim().toLowerCase();
+    const rows = meta.filter(m => m.hero.name.toLowerCase().includes(q));
+    list.replaceChildren(...(rows.length ? rows.map(m => heroRow(m.hero, m.wr, `в ${pct(m.pick, 0)} матчей`))
+      : [empty(q ? "Такого героя нет. Имена пишутся на английском, например Haze." : "Пока мало матчей для статистики.")]));
+  };
+  draw();
+  const search = el("input", {type: "search", placeholder: "Найти героя", "aria-label": "Найти героя", autocomplete: "off",
+    oninput: e => { state.query = e.target.value; draw(); }});
+  search.value = state.query;
+  return [el("h1", {}, "Мета Deadlock"), search,
+    el("div", {class: "bar"}, choice([["wr", "По победам"], ["pick", "По популярности"]], state.sort, sort => set({sort})), rankButton()),
+    key(), list, footer()];
+}
+function itemBlocks(rows, limit, total) {
+  const filter = el("div", {class: "bar"}, choice([["", "Все"], ...Object.entries(SLOTS).map(([k, v]) => [k, v[0]])],
+    state.slot, slot => set({slot})));
+  rows = rows.filter(r => !state.slot || r.item.item_slot_type === state.slot);
+  const tiers = [...new Set(rows.map(r => r.item.item_tier))].sort((a, b) => a - b);
+  return [filter, ...(tiers.length ? tiers.flatMap(t => [el("h2", {}, "Тир " + t),
+    ...rows.filter(r => r.item.item_tier === t).slice(0, limit).map(r => {
+      const i = r.item, slot = SLOTS[i.item_slot_type];
+      const share = total ? `берут в ${pct(Math.min(100, 100 * r.n / total), 0)} игр, ` : "";
+      return el("div", {class: "row"},
+        picture([i.shop_image_small_webp, i.shop_image_small, i.image_webp, i.image], i.name, "item", slot ? "--slot:" + slot[1] : ""),
+        el("div", {}, el("div", {class: "name"}, i.name), el("div", {class: "sub"}, `${share}около ${r.min}-й минуты`)),
+        el("div", {class: "wr " + side(r.wr)}, pct(r.wr, 0)));
+    })]) : [empty("Пока мало матчей для статистики.")])];
+}
+async function itemsScreen() {
+  const rows = await getItems();
+  return [el("h1", {}, "Популярные предметы"), el("div", {class: "bar"}, el("span", {class: "sub", style: "align-self:center"},
+    "Справа процент побед"), rankButton()), ...itemBlocks(rows, 10), footer()];
+}
+async function heroScreen() {
+  const [heroes, meta] = await Promise.all([getHeroes(), getMeta()]);
+  const h = heroes.get(state.hero);
+  meta.sort((a, b) => b.wr - a.wr);
+  const place = meta.findIndex(m => m.hero.id === h.id), m = meta[place];
+  const fact = (name, value) => el("div", {}, el("dt", {}, name), el("dd", {}, value));
+  let body;
+  if (state.part === "items") body = itemBlocks(await getItems(h.id), 6, m && m.n);
+  else {
+    const rows = await getMatchups(h.id);
+    body = rows.length < 10 ? [empty("Пока мало матчей для статистики.")]
+      : [el("h2", {}, "Контрпики"), ...rows.slice(-6).reverse().map(r => heroRow(r.hero, r.wr)),
+         el("h2", {}, "Удобные враги"), ...rows.slice(0, 6).map(r => heroRow(r.hero, r.wr)),
+         el("p", {class: "foot"}, `Процент показывает, как часто ${h.name} побеждает против этого героя.`)];
+  }
+  return [tg && tg.initData ? null : el("button", {class: "back", onclick: goBack}, "Назад к списку"),
+    el("div", {class: "head"}, heroPic(h, true), el("div", {}, el("h1", {}, h.name),
+      m ? el("div", {class: "wr " + side(m.wr)}, pct(m.wr)) : null, m ? el("div", {class: "sub"}, "побед") : null)),
+    m ? el("dl", {class: "facts"}, fact("Место", `${place + 1} из ${meta.length}`), fact("Выбирают", pct(m.pick, 0) + " матчей"),
+      fact("У/С/П", m.kda.join(" / "))) : empty("Пока мало матчей для статистики."),
+    el("div", {class: "bar"}, choice([["matchups", "Матчапы"], ["items", "Предметы"]], state.part, part => set({part})), rankButton()),
+    ...body, footer()];
+}
+
+/* Навигация */
+function set(change) { Object.assign(state, change); if (tg && tg.HapticFeedback && tg.initData) tg.HapticFeedback.selectionChanged(); render(); }
+function openHero(id) {
+  if (state.hero === null) listScroll = scrollY;
+  set({hero: id, part: "matchups", slot: ""}); scrollTo(0, 0);
+}
+async function goBack() { set({hero: null, slot: ""}); await render(); scrollTo(0, listScroll); }
+function openTab(tab) { set({tab, hero: null, slot: "", query: ""}); scrollTo(0, 0); }
+async function render() {
+  const mine = ++turn;
+  const onHero = state.hero !== null;
+  if (tg && tg.initData) onHero ? tg.BackButton.show() : tg.BackButton.hide();
+  nav.replaceChildren(...[["heroes", "Герои"], ["items", "Предметы"]].map(([t, label]) =>
+      el("button", {"aria-current": state.tab === t ? "page" : null, onclick: () => openTab(t)}, label)),
+    el("button", {onclick: () => tg && tg.initData ? tg.openTelegramLink(CHANNEL) : open(CHANNEL, "_blank", "noopener")}, "Канал"));
+  const wait = setTimeout(() => { if (mine === turn) app.replaceChildren(empty("Загружаю статистику…")); }, 250);
+  let view;
+  try { view = await (onHero ? heroScreen() : state.tab === "items" ? itemsScreen() : heroesScreen()); }
+  catch (e) {
+    console.error(e);
+    view = [el("div", {class: "note"}, "Сайт со статистикой не отвечает. Проверьте интернет или попробуйте через минуту.",
+      el("button", {onclick: render}, "Загрузить снова"))];
+  }
+  clearTimeout(wait);
+  if (mine === turn) app.replaceChildren(...view.filter(Boolean));
+}
+if (tg && tg.initData) {
+  tg.ready(); tg.expand(); tg.BackButton.onClick(goBack);
+  if (tg.isVersionAtLeast("6.1")) { tg.setHeaderColor("#17332f"); tg.setBackgroundColor("#17332f"); }
+}
+render();
+</script>
+</body>
+</html>
