@@ -60,7 +60,7 @@ h2{font-size:25px;padding:30px 0 12px}
 .brand h1{font-size:31px;padding:0}
 .star{position:relative;display:block;width:100%;min-height:228px;margin-top:14px;padding:20px;text-align:left;border-radius:30px;overflow:hidden;
   background:radial-gradient(75% 110% at 82% 40%,#2bb397 0,#0f6152 48%,#08332b 100%);box-shadow:0 14px 40px rgb(0 0 0/.35),inset 0 0 0 1.5px rgb(54 224 182/.55)}
-.star .pic{position:absolute;right:0;bottom:0;width:56%;height:100%;border-radius:0;background:none;object-position:top;font-size:110px;
+.star .pic{position:absolute;right:0;bottom:0;width:56%;height:100%;border-radius:0;background:none;object-fit:contain;object-position:right bottom;font-size:110px;
   -webkit-mask:linear-gradient(90deg,transparent,#000 38%);mask:linear-gradient(90deg,transparent,#000 38%)}
 .star>div:not(.pic){position:relative;max-width:58%;text-shadow:0 1px 10px rgb(4 30 25/.7)}
 .star .title{font:800 clamp(34px,11vw,50px)/.95 var(--serif);padding:5px 0 14px;overflow-wrap:anywhere}
@@ -97,6 +97,17 @@ h2{font-size:25px;padding:30px 0 12px}
 .plaque{text-align:center;margin-top:28px;font-weight:600;font-size:19px;border-radius:99px;min-height:58px;padding:10px 20px}
 .portrait{display:grid;grid-template-columns:42% 1fr;align-items:center;gap:12px;margin-top:14px;padding:0 16px 0 0;overflow:hidden;min-height:206px}
 .portrait>.pic{width:100%;height:100%;min-height:206px;border-radius:0;object-position:top;font-size:64px;background:none;-webkit-mask:linear-gradient(90deg,#000 65%,transparent);mask:linear-gradient(90deg,#000 65%,transparent)}
+/* Шапка игрока */
+.who{text-align:center;padding:22px 16px 18px;margin-top:14px;background:radial-gradient(70% 65% at 50% 22%,rgb(54 224 182/.3),transparent 100%),linear-gradient(170deg,#0f5145,#08261f)}
+.who .ring{width:138px;height:138px;margin:0 auto}
+.who .ring svg{stroke-width:2.6}
+.who .ring .pic{width:114px;height:114px;font-size:48px}
+.who h1{font-size:33px;padding:14px 0 0;overflow-wrap:anywhere}
+.rank{display:inline-flex;align-items:center;gap:10px;padding-top:8px;text-align:left;font-weight:700;font-size:21px;line-height:1.1}
+.rank img{width:62px;height:62px;object-fit:contain;filter:drop-shadow(0 4px 9px rgb(0 0 0/.45))}
+.rank .sub{display:block;font-weight:400}
+.who .big{display:flex;align-items:baseline;justify-content:center;gap:9px;padding-top:12px}
+.who .big .num{font-size:42px;line-height:1}
 .portrait h1{font-size:31px;padding:0 0 10px;text-align:center;overflow-wrap:anywhere}
 .facts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:12px 0 2px}
 .facts div{padding:11px 6px;text-align:center;border-radius:20px;background:var(--panel)}
@@ -119,8 +130,8 @@ h2{font-size:25px;padding:30px 0 12px}
 .grid td{width:26px;min-width:26px;height:32px;text-align:center;border-radius:9px;background:rgb(255 255 255/.04);font-weight:700}
 .grid td.on{background:#1a7562}
 .grid td.on b{display:block;width:11px;height:11px;margin:auto;border-radius:50%;background:var(--gold)}
-.form{display:flex;flex-wrap:wrap;gap:6px;padding:2px 0}
-.form i{width:13px;height:13px;border-radius:50%;background:currentColor}
+.form{display:flex;gap:5px}
+.form i{flex:1;max-width:16px;aspect-ratio:1;border-radius:50%;background:currentColor}
 
 /* Матч */
 .score{display:grid;grid-template-columns:1fr auto 1fr;gap:8px;align-items:center;text-align:center;padding-top:12px}
@@ -510,6 +521,17 @@ const screens = {
     const me = store.get("me");
     return [back(), await person(p, p, Boolean(me && me.account_id === p.id)), footer()];
   },
+  async games(p) {
+    const [heroes, all] = await Promise.all([getHeroes(), getGames(p.player.id)]);
+    const h = heroes.get(p.hero), games = all.filter(g => g.hero_id === p.hero), part = p.part || "all", wins = games.filter(g => g.win);
+    const list = part === "all" ? games : games.filter(g => g.win === (part === "wins")), wr = 100 * wins.length / games.length;
+    return [back(), el("div", {class: "frame portrait"}, heroPic(h, true), el("div", {style: "text-align:center"}, el("div", {class: "sub"}, p.player.name), el("h1", {}, h.name),
+        el("div", {class: "num " + tone(wr), style: "font-size:46px;line-height:1"}, pct(wr, 0)), el("div", {style: "padding-top:4px"}, `побед ${wins.length} из ${games.length}`))),
+      el("dl", {class: "facts"}, fact("Матчей", num(games.length)), fact("У / С / П", averageKda(games)), fact("Душ в минуту", perMinute(games))),
+      tabs([["all", "Все игры"], ["wins", "Победы"], ["losses", "Поражения"]], part, v => set({part: v})),
+      list.length ? panel(list.map(g => matchRow(g, h, p.player))) : empty(part === "wins" ? "Побед на этом герое пока нет." : "Поражений на этом герое нет."),
+      el("button", {class: "soft", onclick: () => go("hero", {id: h.id})}, "Мета и билды: " + h.name), footer()];
+  },
   async match(p) {
     const [heroes, all, meta] = await Promise.all([getHeroes(), getAssets(), load(`/v1/matches/${p.id}/metadata`).catch(() => null)]);
     const info = meta && (meta.match_info || meta), g = p.game, hero = id => heroes.get(id) || {name: "Герой " + id};
@@ -608,28 +630,47 @@ async function getEnemies(id, days, history) {
   if (total > played.length * 6 * 1.3 + 12) throw new Error("Лишние матчи в статистике врагов");
   return [...out.values()].map(e => ({...e, wr: 100 * e.wins / e.n}));
 }
+async function getGames(id) {
+  const [heroes, history] = await Promise.all([getHeroes(), load(`/v1/players/${id}/match-history`)]);
+  return history.filter(g => heroes.has(g.hero_id)).map(g => ({...g, win: g.match_result === g.player_team})).sort((a, b) => b.start_time - a.start_time);
+}
+// Ранг: сначала официальный, потом из последнего рейтингового матча, потом средний уровень игр
+function rankView(id, rank, games, steam, ranks) {
+  const shown = (games.find(g => g.ranked_display_badge > 0) || {}).ranked_display_badge;
+  const badge = (rank && rank.badge) || shown || 0, about = !badge && steam && steam.last_team_avg_badge || 0;
+  const value = badge || about, tier = Math.floor(value / 10), step = value % 10, name = RANKS[tier - 1];
+  if (!name) return el("div", {class: "sub", style: "padding-top:8px"}, "Рейтинговых матчей пока нет");
+  // Адреса значков берём из справочника, остальные два на случай, если картинка не загрузится
+  const pics = (ranks.find(x => x.tier === tier) || {}).images || {}, n = step || 1;
+  const list = [...(badge ? [pics[`subrank${n}_webp`], pics[`subrank${n}`]] : []), pics.large_webp, pics.large,
+    rank && rank.badge ? `${API}/v1/players/${id}/rank/image?format=webp` : null,
+    `https://assets.deadlock-api.com/images/ranks/rank${tier}/badge_lg_subrank${n}.webp`].filter(Boolean);
+  const img = el("img", {src: list.shift(), alt: ""});
+  img.onerror = () => { if (list.length) img.src = list.shift(); else img.remove(); };
+  return el("div", {class: "rank"}, img, el("div", {}, badge ? `${name} ${["", "I", "II", "III", "IV", "V", "VI"][step] || ""}`.trim() : name,
+    el("span", {class: "sub"}, badge ? "ранг" : "примерно, по уровню матчей")));
+}
+const matchRow = (g, hero, who) => el("button", {class: "row", onclick: () => go("match", {id: g.match_id, game: g, owner: who.id, name: who.name})}, heroPic(hero),
+  el("div", {}, el("div", {class: "name"}, kda(g)), el("div", {class: "sub"}, `${day(g.start_time)}, ${Math.round(g.match_duration_s / 60)} мин${g.brawl_score_team0 != null ? ", Street Brawl" : ""}`)),
+  el("div", {class: "chip " + (g.win ? "good" : "bad")}, g.win ? "Победа" : "Поражение"));
+const average = (list, k) => (list.reduce((s, g) => s + g[k], 0) / list.length).toFixed(1).replace(".", ",");
+const averageKda = list => ["player_kills", "player_deaths", "player_assists"].map(k => average(list, k)).join(" / ");
+const perMinute = list => num(list.reduce((s, g) => s + g.net_worth, 0) / Math.max(1, list.reduce((s, g) => s + g.match_duration_s, 0) / 60));
 async function person(p, who, own) {
-  const [heroes, history, rank] = await Promise.all([getHeroes(), load(`/v1/players/${who.id}/match-history`), load(`/v1/players/${who.id}/rank`).catch(() => null)]);
-  if (!who.avatar) {
-    const steam = (await load("/v1/players/steam", {account_ids: who.id}).catch(() => []))[0];
-    if (steam) who = {...who, avatar: steam.avatarfull, name: who.name || steam.personaname};
-  }
-  const games = history.filter(g => heroes.has(g.hero_id)).map(g => ({...g, win: g.match_result === g.player_team})).sort((a, b) => b.start_time - a.start_time);
-  const last = games.slice(0, 100), wr = list => 100 * list.filter(g => g.win).length / list.length, part = p.part || "matches";
-  const avg = k => (last.reduce((s, g) => s + g[k], 0) / last.length).toFixed(1).replace(".", ",");
-  const title = rank && RANKS[rank.rank - 1] ? `${RANKS[rank.rank - 1]} ${rank.subrank}` : "Ранг неизвестен", name = who.name || "Игрок";
+  const [heroes, games, rank, found, ranks] = await Promise.all([getHeroes(), getGames(who.id), load(`/v1/players/${who.id}/rank`).catch(() => null),
+    load("/v1/players/steam", {account_ids: who.id}).catch(() => []), load("/v1/assets/ranks").catch(() => [])]);
+  const steam = found[0];
+  if (steam) who = {...who, avatar: steam.avatarfull || who.avatar, name: who.name || steam.personaname};
+  const last = games.slice(0, 100), wr = list => 100 * list.filter(g => g.win).length / list.length, part = p.part || "heroes";
+  const name = who.name || "Игрок", player = {id: who.id, name};
   let streak = 0; while (streak < games.length && games[streak].win === games[0].win) streak++;
   const versus = (e, i) => el("div", {class: "row"}, heroPic(e.hero), el("div", {}, el("div", {class: "name"}, e.hero.name), el("div", {class: "sub"}, `побед ${e.wins} из ${e.n}`)), wrBox(e.wr, 0, true));
   let body;
   if (!games.length) body = empty("Матчей не видно. Возможно, их нет в базе или игрок скрыл статистику.");
   else if (part === "matches") {
-    const list = p.only ? games.filter(g => g.hero_id === p.only) : games, shown = p.count || 20;
-    body = [p.only ? el("button", {class: "soft", style: "margin:0 0 12px", onclick: () => set({only: null, count: 20})}, `Только ${heroes.get(p.only).name}. Показать всех героев`)
-        : el("div", {class: "form", style: "padding:2px 4px 14px", role: "img", "aria-label": "Победы и поражения, новые слева"}, games.slice(0, 20).map(g => el("i", {class: g.win ? "good" : "bad"}))),
-      panel(list.slice(0, shown).map(g => el("button", {class: "row", onclick: () => go("match", {id: g.match_id, game: g, owner: who.id, name})}, heroPic(heroes.get(g.hero_id)),
-        el("div", {}, el("div", {class: "name"}, kda(g)), el("div", {class: "sub"}, `${day(g.start_time)}, ${Math.round(g.match_duration_s / 60)} мин${g.brawl_score_team0 != null ? ", Street Brawl" : ""}`)),
-        el("div", {class: "chip " + (g.win ? "good" : "bad")}, g.win ? "Победа" : "Поражение")))),
-      list.length > shown ? el("button", {class: "soft", onclick: () => set({count: shown + 30})}, "Показать ещё") : null];
+    const shown = p.count || 20;
+    body = [panel(games.slice(0, shown).map(g => matchRow(g, heroes.get(g.hero_id), player))),
+      games.length > shown ? el("button", {class: "soft", onclick: () => set({count: shown + 30})}, "Показать ещё") : null];
   } else if (part === "enemies") {
     const span = p.span || "30", rows = await getEnemies(who.id, Number(span), games).catch(e => { console.error(e); return null; });
     const least = span === "30" ? 3 : 10, solid = rows ? rows.filter(e => e.n >= least).sort((a, b) => b.wr - a.wr || b.n - a.n) : [];
@@ -644,19 +685,23 @@ async function person(p, who, own) {
   } else {
     const groups = new Map();
     for (const g of games) groups.set(g.hero_id, [...(groups.get(g.hero_id) || []), g]);
-    body = [panel([...groups].sort((a, b) => b[1].length - a[1].length).slice(0, 25).map(([id, l]) => el("button", {class: "row", onclick: () => set({part: "matches", only: id, count: 20})},
-        heroPic(heroes.get(id)), el("div", {}, el("div", {class: "name"}, heroes.get(id).name), el("div", {class: "sub"}, `побед ${l.filter(g => g.win).length} из ${l.length}`)), wrBox(wr(l), 0, true)))),
-      el("p", {class: "foot"}, "За все матчи в базе. Нажмите на героя, чтобы увидеть матчи на нём.")];
+    const sort = p.sort || "n", list = [...groups].map(([id, l]) => ({hero: heroes.get(id), l, n: l.length, wins: l.filter(g => g.win).length, wr: wr(l)}));
+    const few = sort === "wr" ? list.filter(x => x.n < 5) : [], main = list.filter(x => !few.includes(x)).sort((a, b) => b[sort] - a[sort] || b.n - a.n);
+    body = [tabs([["n", "Чаще играет"], ["wr", "Лучше побеждает"]], sort, v => set({sort: v})),
+      panel([...main, ...few.sort((a, b) => b.n - a.n)].map(x => el("button", {class: "row", onclick: () => go("games", {player, hero: x.hero.id})}, heroPic(x.hero),
+        el("div", {}, el("div", {class: "name"}, x.hero.name), el("div", {class: "sub"}, `${matches(x.n)}, побед ${x.wins}`), el("div", {class: "sub"}, averageKda(x.l))), wrBox(x.wr, 0, true)))),
+      el("p", {class: "foot"}, sort === "wr" ? "Герои, на которых сыграно меньше 5 матчей, стоят в конце." : "За все матчи в базе. Нажмите на героя, чтобы увидеть все игры на нём.")];
   }
-  return [el("div", {class: "frame portrait"}, picture([who.avatar], name), el("div", {}, el("h1", {style: "font-size:29px"}, name),
-      last.length ? gauge(wr(last)) : null, el("div", {style: "text-align:center;font-weight:600;font-size:19px"}, title))),
-    last.length ? [el("p", {class: "verdict"}, `Побед: ${last.filter(g => g.win).length} из ${last.length} последних матчей`),
-      el("dl", {class: "facts"}, fact("Серия", `${streak} ${games[0].win ? many(streak, "победа", "победы", "побед") : many(streak, "поражение", "поражения", "поражений")}`),
-        fact("У / С / П", ["player_kills", "player_deaths", "player_assists"].map(avg).join(" / ")),
-        fact("Душ в минуту", num(last.reduce((s, g) => s + g.net_worth, 0) / Math.max(1, last.reduce((s, g) => s + g.match_duration_s, 0) / 60))))] : null,
+  const now = last.length ? wr(last) : 50;
+  return [el("div", {class: "frame who"}, last.length ? ring(now, picture([who.avatar], name), "", Math.max(.03, now / 100)) : el("div", {class: "ring"}, picture([who.avatar], name)),
+      el("h1", {}, name), rankView(who.id, rank, games, steam, ranks),
+      last.length ? el("div", {class: "big"}, el("span", {class: "num " + tone(now)}, pct(now, 0)), el("span", {}, `побед за ${matches(last.length)}`)) : null),
+    last.length ? [el("dl", {class: "facts"}, fact("Серия", `${streak} ${games[0].win ? many(streak, "победа", "победы", "побед") : many(streak, "поражение", "поражения", "поражений")}`),
+        fact("У / С / П", averageKda(last)), fact("Душ в минуту", perMinute(last))),
+      el("div", {class: "form", style: "padding:14px 6px 2px;justify-content:space-between", role: "img", "aria-label": "Последние матчи, новые слева"}, games.slice(0, 15).map(g => el("i", {class: g.win ? "good" : "bad"})))] : null,
     own ? null : el("button", {class: "act", style: "width:100%;margin-top:12px", onclick: () => { saveMe({account_id: who.id, personaname: name, avatarfull: who.avatar || ""}); toast("Профиль сохранён"); openTab("me"); }},
       store.get("me") ? "Сделать моим профилем" : "Это я, сохранить профиль"),
-    tabs([["matches", "Матчи"], ["enemies", "Враги"], ["heroes", "Герои"]], part, v => set({part: v, only: null})), body,
+    tabs([["heroes", "Герои"], ["matches", "Матчи"], ["enemies", "Враги"]], part, v => set({part: v})), body,
     own ? el("button", {class: "back", style: "display:block;margin:18px auto 0", onclick: () => { saveMe(null); toast("Профиль убран"); openTab("me"); }}, "Сменить профиль") : null];
 }
 // Стандартные разделы приходят служебными именами вроде #Citadel_HeroBuilds_EarlyGame
