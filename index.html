@@ -7,102 +7,134 @@
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+SC:wght@700;800&family=Sofia+Sans+Condensed:ital,wght@0,400;0,600;0,700;1,700&display=swap">
 <style>
-:root{--ink:#04110f;--deep:#071d1a;--panel:#0a2a25;--line:#17493f;--neon:#36e0b6;--cream:#f2e8d0;--dim:#9dbdb1;--gold:#e8bd68;--red:#f27d6b;
+:root{--ink:#04110f;--deep:#071d1a;--panel:rgb(8 38 33/.78);--line:rgb(111 214 187/.16);--neon:#36e0b6;--cream:#f4ebd6;--dim:#a6c6ba;--gold:#ecc06a;--good:#4be3a4;--bad:#ff8671;
   --serif:"Alegreya SC",Georgia,serif;
   --top:calc(var(--tg-safe-area-inset-top,0px) + var(--tg-content-safe-area-inset-top,0px));
   --bot:var(--tg-safe-area-inset-bottom,env(safe-area-inset-bottom,0px))}
 *{box-sizing:border-box;margin:0}
 html{background:var(--ink);-webkit-text-size-adjust:100%}
 body{color:var(--cream);font:400 17px/1.35 "Sofia Sans Condensed","Roboto Condensed","Arial Narrow",sans-serif;font-variant-numeric:tabular-nums}
-#city{position:fixed;z-index:-1;inset:0;background:radial-gradient(120% 55% at 50% 12%,#12705f 0,#0b4238 32%,#072420 62%,var(--ink) 100%)}
-#city svg{position:absolute;left:0;bottom:0;width:100%;height:62%}
-#app{max-width:640px;margin:auto;padding:var(--top) 16px calc(92px + var(--bot))}
-button,input,select{font:inherit;color:inherit;background:none;border:0;border-radius:0}
+#city{position:fixed;z-index:-1;inset:0;background:radial-gradient(90% 42% at 82% 2%,#1b8f78 0,transparent 100%),radial-gradient(110% 60% at 10% 20%,#0d5145 0,transparent 100%),linear-gradient(#0a3a32,#061c19 60%,var(--ink))}
+#city svg{position:absolute;left:0;bottom:0;width:100%;height:46%;opacity:.7}
+#app{max-width:640px;margin:auto;padding:var(--top) 16px calc(112px + var(--bot))}
+button,input,select{font:inherit;color:inherit;background:none;border:0}
 button{cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 :focus-visible{outline:2px solid var(--neon);outline-offset:2px}
-h1,h2{font-family:var(--serif);font-weight:800;line-height:1;letter-spacing:.01em}
+h1,h2{font-family:var(--serif);font-weight:800;line-height:1}
 h1{font-size:38px;padding:24px 0 16px}
-h2{font-size:25px;padding:28px 0 10px}
+h2{font-size:25px;padding:30px 0 12px}
 .sub{color:var(--dim);font-size:15px}
-.gold{color:var(--gold)}.red{color:var(--red)}
 .num{font-style:italic;font-weight:700}
+.good{color:var(--good)}.mid{color:var(--gold)}.bad{color:var(--bad)}
 
-/* Рамка со срезанными углами, как на карточках канала */
-.frame{--c:14px;position:relative;isolation:isolate;padding:14px 16px;display:block;width:100%;text-align:left;
-  filter:drop-shadow(0 0 7px rgb(54 224 182/.28))}
-.frame::before,.frame::after{content:"";position:absolute;z-index:-1;
-  clip-path:polygon(var(--c) 0,calc(100% - var(--c)) 0,100% var(--c),100% calc(100% - var(--c)),calc(100% - var(--c)) 100%,var(--c) 100%,0 calc(100% - var(--c)),0 var(--c))}
-.frame::before{inset:0;background:var(--neon)}
-.frame::after{inset:1.5px;background:linear-gradient(#0b332c,#061a17)}
+/* Винрейт: дуга от 40 до 60%, цвет показывает силу */
+.ring{position:relative;flex:none;width:58px;height:58px;display:grid;place-items:center;font-size:16px;font-weight:700}
+.ring svg{position:absolute;inset:0;width:100%;height:100%;fill:none;stroke-width:4.5;stroke-linecap:round}
+.ring .track{stroke:rgb(255 255 255/.1)}
+.ring .arc{stroke:currentColor}
+.ring.halo{width:74px;height:74px}
+.ring.halo .pic{width:58px;height:58px}
+.gauge{position:relative;width:100%;max-width:230px;margin:0 auto}
+.gauge svg{display:block;width:100%;fill:none;stroke-width:11;stroke-linecap:round}
+.gauge .z1{stroke:var(--bad)}.gauge .z2{stroke:var(--gold)}.gauge .z3{stroke:var(--good)}
+.gauge path{opacity:.34}.gauge path.on{opacity:1}
+.gauge circle{fill:var(--cream);stroke:var(--ink);stroke-width:5}
+.gauge div{position:absolute;left:0;right:0;bottom:4%;text-align:center}
+.gauge .num{display:block;font-size:42px;line-height:1}
+.verdict{text-align:center;font-size:18px;padding-top:10px}
+.legend{display:flex;flex-wrap:wrap;gap:4px 16px;color:var(--dim);font-size:15px;padding:12px 4px 10px}
+.legend span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;background:currentColor}
+.legend b{font-weight:400;color:var(--dim)}
 
-.hero0{text-align:center;padding:30px 0 20px}
-.hero0 h1{font-size:clamp(38px,12.5vw,60px);padding:0;text-shadow:0 3px 18px rgb(0 0 0/.55)}
-.hero0 p{padding-top:6px;font-size:18px}
-.search{width:100%;height:50px;padding:0 14px;background:rgb(4 17 15/.72);border:1px solid var(--line);font-size:17px}
+.pic{width:48px;height:48px;object-fit:cover;border-radius:50%;background:#0f463c;display:grid;place-items:center;font:800 22px var(--serif);color:var(--dim)}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:24px;padding:4px 14px;overflow:hidden}
+.row{display:grid;grid-template-columns:auto 1fr auto;gap:0 13px;align-items:center;width:100%;min-height:74px;padding:8px 0;text-align:left}
+.row+.row{border-top:1px solid var(--line)}
+.place{color:var(--dim);font-size:15px;font-weight:600}
+.name{font-weight:600;font-size:19px;line-height:1.15;overflow-wrap:anywhere}
+.chip{padding:5px 13px 6px;border-radius:99px;font-weight:700;font-size:16px;background:color-mix(in srgb,currentColor 16%,transparent)}
+
+/* Главная */
+.brand{display:flex;align-items:center;gap:12px;padding:20px 0 16px}
+.brand svg{width:50px;height:50px;flex:none}
+.brand h1{font-size:31px;padding:0}
+.star{position:relative;display:block;width:100%;min-height:228px;margin-top:14px;padding:20px;text-align:left;border-radius:30px;overflow:hidden;
+  background:radial-gradient(75% 110% at 82% 40%,#2bb397 0,#0f6152 48%,#08332b 100%);box-shadow:0 14px 40px rgb(0 0 0/.35),inset 0 0 0 1.5px rgb(54 224 182/.55)}
+.star .pic{position:absolute;right:0;bottom:0;width:56%;height:100%;border-radius:0;background:none;object-position:top;font-size:110px;
+  -webkit-mask:linear-gradient(90deg,transparent,#000 38%);mask:linear-gradient(90deg,transparent,#000 38%)}
+.star>div:not(.pic){position:relative;max-width:58%;text-shadow:0 1px 10px rgb(4 30 25/.7)}
+.star .title{font:800 clamp(34px,11vw,50px)/.95 var(--serif);padding:5px 0 14px;overflow-wrap:anywhere}
+.star .num{font-size:46px;line-height:1;color:var(--cream)}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding-top:14px}
+.tile{position:relative;min-height:128px;padding:15px 16px;text-align:left;border-radius:26px;overflow:hidden;display:flex;flex-direction:column;justify-content:space-between;
+  background:linear-gradient(150deg,var(--a),var(--b));box-shadow:inset 0 0 0 1px rgb(255 255 255/.09)}
+.tile.wide{grid-column:1/-1;min-height:92px;flex-direction:row;align-items:center}
+.tile b{display:block;font:800 24px/1 var(--serif)}
+.tile .sub{color:rgb(244 235 214/.8);line-height:1.15;padding-top:4px}
+.stackpics{display:flex;padding-left:9px}
+.stackpics .pic,.stackpics .card{width:46px;height:46px;margin-left:-9px;border-radius:50%;box-shadow:0 0 0 2.5px var(--b)}
+.stackpics .card b{display:none}
+.halos{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;margin:0 -4px}
+.halos button{padding:0;min-width:0;text-align:center;display:grid;justify-items:center}
+.halos .ring.halo{width:min(74px,17vw);height:min(74px,17vw)}
+.halos .ring.halo .pic{width:78%;height:78%}
+.halos .name{font-size:15px;max-width:100%;padding-top:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.halos .num{font-size:17px}
+
+.search{width:100%;height:52px;padding:0 20px;border-radius:99px;background:rgb(4 17 15/.55);border:1px solid var(--line);font-size:17px;-webkit-appearance:none;appearance:none}
 .search::placeholder{color:var(--dim);opacity:1}
 .search:focus{outline:0;border-color:var(--neon)}
-.filters{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:10px 0 4px}
-.filters label{display:block;position:relative;font-size:14px;color:var(--dim)}
-.filters select{display:block;width:100%;height:44px;padding:0 28px 0 12px;margin-top:3px;background:rgb(4 17 15/.72);border:1px solid var(--line);
-  color:var(--cream);font-size:17px;appearance:none;-webkit-appearance:none}
-.filters label::after{content:"";position:absolute;right:13px;bottom:19px;width:7px;height:7px;border:solid var(--neon);border-width:0 2px 2px 0;transform:rotate(45deg)}
+.filters{display:flex;gap:10px;padding:12px 0 4px}
+.filters label{position:relative;flex:1;min-width:0}
+.filters select{width:100%;height:46px;padding:0 34px 0 18px;border-radius:99px;background:rgb(4 17 15/.55);border:1px solid var(--line);color:var(--cream);font-size:17px;appearance:none;-webkit-appearance:none;text-overflow:ellipsis}
+.filters label::after{content:"";position:absolute;right:18px;top:17px;width:7px;height:7px;border:solid var(--neon);border-width:0 2px 2px 0;transform:rotate(45deg);pointer-events:none}
 .filters option{background:var(--deep)}
-.tabs{display:flex;gap:4px 20px;overflow-x:auto;scrollbar-width:none;border-bottom:1px solid var(--line);margin-top:8px}
-.tabs button{flex:none;min-height:46px;padding:0 2px;color:var(--dim);border-bottom:3px solid transparent}
-.tabs button[aria-pressed=true]{color:var(--cream);font-weight:700;border-color:var(--neon)}
+.tabs{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;margin:10px 0 14px;padding:4px;border-radius:99px;background:rgb(4 17 15/.55)}
+.tabs button{flex:1 0 auto;min-height:44px;padding:0 15px;border-radius:99px;color:var(--dim)}
+.tabs button[aria-pressed=true]{background:var(--neon);color:var(--ink);font-weight:700}
 
-.row{display:grid;grid-template-columns:auto 1fr auto;gap:0 12px;align-items:center;width:100%;min-height:64px;padding:8px 0;text-align:left;border-bottom:1px solid var(--line)}
-.pic{width:46px;height:46px;object-fit:cover;background:var(--panel);display:grid;place-items:center;font:800 22px var(--serif);color:var(--dim)}
-.pic.round{border-radius:50%}
-.name{font-weight:600;font-size:19px;line-height:1.15;overflow-wrap:anywhere}
-.wr{font-size:23px;text-align:right}
-.scale{position:relative;height:4px;margin-top:7px;background:var(--ink)}
-.scale::after{content:"";position:absolute;left:50%;top:-3px;width:1px;height:10px;background:var(--dim)}
-.scale i{position:absolute;top:0;height:100%;background:var(--gold)}
-.scale i.neg{background:var(--red)}
+.frame{display:block;width:100%;padding:18px;text-align:left;border-radius:28px;background:linear-gradient(160deg,#0f5145,#08261f);box-shadow:inset 0 0 0 1.5px rgb(54 224 182/.6),0 0 26px rgb(54 224 182/.14)}
+.plaque{text-align:center;margin-top:28px;font-weight:600;font-size:19px;border-radius:99px;min-height:58px;padding:10px 20px}
+.portrait{display:grid;grid-template-columns:42% 1fr;align-items:center;gap:12px;margin-top:14px;padding:0 16px 0 0;overflow:hidden;min-height:206px}
+.portrait>.pic{width:100%;height:100%;min-height:206px;border-radius:0;object-position:top;font-size:64px;background:none;-webkit-mask:linear-gradient(90deg,#000 65%,transparent);mask:linear-gradient(90deg,#000 65%,transparent)}
+.portrait h1{font-size:31px;padding:0 0 10px;text-align:center;overflow-wrap:anywhere}
+.facts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:12px 0 2px}
+.facts div{padding:11px 6px;text-align:center;border-radius:20px;background:var(--panel)}
+.facts dt{color:var(--dim);font-size:14px;line-height:1.15}.facts dd{margin:0;font-weight:700;font-size:18px}
 
-.podium{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;padding:0}
-.podium button{padding:0;text-align:center;min-width:0}
-.podium .pic{width:100%;height:auto;aspect-ratio:3/4;object-position:top}
-.podium .name{font-size:15px;padding-top:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.podium .num{font-size:18px}
-.plaque{text-align:center;margin-top:30px;font-weight:600;font-size:19px;min-height:54px;--c:20px}
-
-.portrait{display:grid;grid-template-columns:104px 1fr;gap:16px;align-items:center;margin-top:20px}
-.portrait .pic{width:104px;height:132px;object-position:top;font-size:48px}
-.portrait h1{font-size:36px;padding:0 0 6px;overflow-wrap:anywhere}
-.portrait .big{font-size:36px;line-height:1}
-.facts{display:flex;flex-wrap:wrap;gap:8px 22px;padding:16px 0 4px}
-.facts dt{color:var(--dim);font-size:15px}.facts dd{margin:0;font-weight:700;font-size:19px}
-
-.idline{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-top:12px}
+.idline{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-top:14px}
 .idline .num{font-size:34px;line-height:1;color:var(--gold)}
-.act{min-height:46px;padding:0 18px;background:var(--neon);color:var(--ink);font-weight:700}
-.items{display:grid;grid-template-columns:repeat(auto-fill,minmax(76px,1fr));gap:8px}
-.items>div{text-align:center;font-size:14px;line-height:1.1;min-width:0;overflow-wrap:anywhere}
-/* Карточка предмета как в магазине игры: цвет типа, рисунок, тир в углу */
-.card{position:relative;width:54px;height:54px;overflow:hidden;border-radius:5px;background:linear-gradient(var(--hi,#cfe5dc),var(--lo,#4c8576));color:var(--ink)}
-.card .pic{width:100%;height:100%;object-fit:contain;background:none;color:var(--ink)}
+.act{min-height:48px;padding:0 20px;border-radius:99px;background:var(--neon);color:var(--ink);font-weight:700}
+.items{display:grid;grid-template-columns:repeat(auto-fill,minmax(76px,1fr));gap:9px}
+.card{position:relative;width:54px;height:54px;overflow:hidden;border-radius:16px;background:linear-gradient(var(--hi,#cfe5dc),var(--lo,#4c8576));color:var(--ink)}
+.card .pic{width:100%;height:100%;border-radius:0;object-fit:contain;background:none;color:var(--ink)}
 .card .glyph{padding:15%;filter:brightness(0)}
-.card b{position:absolute;right:0;top:0;min-width:17px;padding:1px 4px 2px;border-radius:0 0 0 5px;background:rgb(4 17 15/.82);color:var(--cream);font-size:12px;line-height:1.15;text-align:center}
-.items>div{overflow:hidden;border-radius:7px;background:var(--panel);display:flex;flex-direction:column}
+.card b{position:absolute;right:0;top:0;min-width:20px;padding:2px 6px 3px;border-radius:0 0 0 10px;background:rgb(4 17 15/.82);color:var(--cream);font-size:12px;line-height:1.1;text-align:center}
+.items>div{overflow:hidden;border-radius:18px;background:var(--panel);display:flex;flex-direction:column;text-align:center;font-size:14px;line-height:1.1;min-width:0;overflow-wrap:anywhere}
 .items .card{width:100%;height:auto;aspect-ratio:1;border-radius:0}
-.items span{flex:1;display:grid;place-items:center;padding:5px 3px 6px;min-height:42px;font-weight:600}
-.grid{overflow-x:auto;scrollbar-width:none;margin:0 -16px;padding:0 16px}
-.grid table{border-collapse:separate;border-spacing:2px;font-size:15px}
-.grid th{position:sticky;left:0;background:var(--deep);text-align:left;font-weight:600;padding:0 8px;max-width:118px;line-height:1.1}
-.grid td{width:25px;min-width:25px;height:32px;text-align:center;background:rgb(10 42 37/.75);font-weight:700}
-.grid td.on{background:#15604f}
-.grid td.on b{display:block;width:10px;height:10px;margin:auto;background:var(--gold);transform:rotate(45deg)}
+.items span{flex:1;display:grid;place-items:center;padding:6px 4px 8px;min-height:44px;font-weight:600}
+.grid{overflow-x:auto;scrollbar-width:none;padding:12px 0 12px 12px}
+.grid table{border-collapse:separate;border-spacing:3px;font-size:15px}
+.grid th{position:sticky;left:-12px;background:#0a2f29;text-align:left;font-weight:600;padding:0 8px 0 12px;max-width:118px;line-height:1.1}
+.grid td{width:26px;min-width:26px;height:32px;text-align:center;border-radius:9px;background:rgb(255 255 255/.04);font-weight:700}
+.grid td.on{background:#1a7562}
+.grid td.on b{display:block;width:11px;height:11px;margin:auto;border-radius:50%;background:var(--gold)}
+.form{display:flex;flex-wrap:wrap;gap:6px;padding:2px 0}
+.form i{width:13px;height:13px;border-radius:50%;background:currentColor}
 
 .back{min-height:46px;color:var(--neon);font-weight:600;padding:0}
-.note{padding:36px 0;color:var(--dim)}.note .act{display:block;margin-top:14px}
-.foot{color:var(--dim);font-size:14px;padding:24px 0 0}.foot a{color:var(--cream)}
-nav{position:fixed;z-index:2;left:0;right:0;bottom:0;display:flex;justify-content:center;background:var(--ink);border-top:1px solid var(--line);padding-bottom:var(--bot)}
-nav button{flex:1;max-width:128px;height:62px;padding:0;color:var(--dim);font-size:14px}
-nav svg{display:block;width:25px;height:25px;margin:0 auto 2px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round}
-nav button[aria-current=page]{color:var(--neon);font-weight:700}
-#toast{position:fixed;z-index:3;left:50%;bottom:calc(80px + var(--bot));transform:translateX(-50%);background:var(--cream);color:var(--ink);padding:10px 18px;font-weight:600;white-space:nowrap}
+.note{padding:28px 6px;color:var(--dim)}.note .act{display:block;margin-top:14px}
+.foot{color:var(--dim);font-size:14px;padding:22px 4px 0}
+.wait{height:92px;margin-top:14px;border-radius:26px;background:var(--panel);animation:pulse 1.2s ease-in-out infinite alternate}
+.wait:first-child{height:220px;margin-top:24px}
+@keyframes pulse{to{opacity:.45}}
+@media (prefers-reduced-motion:reduce){.wait{animation:none}}
+nav{position:fixed;z-index:2;left:50%;transform:translateX(-50%);bottom:calc(12px + var(--bot));width:min(calc(100% - 24px),460px);display:flex;padding:6px;border-radius:99px;
+  background:rgb(5 26 22/.93);box-shadow:0 10px 34px rgb(0 0 0/.5),inset 0 0 0 1px var(--line)}
+nav button{flex:1;min-width:0;height:56px;padding:0;border-radius:99px;color:var(--dim);font-size:13px}
+nav svg{display:block;width:24px;height:24px;margin:0 auto 1px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round}
+nav button[aria-current=page]{background:rgb(54 224 182/.16);color:var(--neon);font-weight:700}
+#toast{position:fixed;z-index:3;left:50%;bottom:calc(94px + var(--bot));transform:translateX(-50%);border-radius:99px;background:var(--cream);color:var(--ink);padding:10px 20px;font-weight:600;white-space:nowrap}
 #toast:empty{display:none}
 </style>
 </head>
@@ -237,7 +269,9 @@ const pct = (n, d = 1) => n.toFixed(d).replace(".", ",") + "%";
 const num = n => Math.round(n).toLocaleString("ru-RU");
 const many = (n, one, few, lots) => { const a = n % 100, b = n % 10; return a > 10 && a < 20 ? lots : b === 1 ? one : b > 1 && b < 5 ? few : lots; };
 const matches = n => `${num(n)} ${many(n, "матч", "матча", "матчей")}`;
-const tone = wr => wr >= 50 ? "gold" : "red";
+// Границы оценки: 52% и выше сильно, ниже 48% слабо
+const tone = wr => wr >= 52 ? "good" : wr >= 48 ? "mid" : "bad";
+const verdict = wr => wr >= 52 ? "Сильный" : wr >= 48 ? "Средний" : "Слабый";
 const empty = text => el("p", {class: "note"}, text);
 const FEW = "Мало матчей для статистики. Выберите другой ранг или период.";
 function picture(sources, name, cls = "", style = "") {
@@ -268,20 +302,38 @@ function itemPic(i) {
   if (roman) box.append(el("b", {}, roman));
   return box;
 }
-function scale(wr) {
-  const w = Math.min(Math.abs(wr - 50) * 5, 50);
-  return el("div", {class: "scale"}, el("i", {class: wr < 50 ? "neg" : "", style: `width:${w}%;left:${wr < 50 ? 50 - w : 50}%`}));
+function svg(box, ...shapes) {
+  const make = (tag, props) => { const n = document.createElementNS("http://www.w3.org/2000/svg", tag); for (const [k, v] of Object.entries(props)) n.setAttribute(k, v); return n; };
+  const root = make("svg", {viewBox: box, "aria-hidden": "true"});
+  root.append(...shapes.filter(Boolean).map(([tag, props]) => make(tag, props)));
+  return root;
 }
-const wrBox = (wr, d) => el("div", {class: `wr num ${tone(wr)}`}, pct(wr, d));
-const heroRow = (h, wr, sub) => el("button", {class: "row", onclick: () => go("hero", {id: h.id})}, heroPic(h),
-  el("div", {}, el("div", {class: "name"}, h.name), sub ? el("div", {class: "sub"}, sub) : null, scale(wr)), wrBox(wr));
+// Разница между 47% и 56% на полном круге не видна, поэтому шкала идёт от 40 до 60%
+const share = wr => Math.max(.03, Math.min(1, (wr - 40) / 20));
+const ring = (wr, inner, cls = "") => el("div", {class: `ring ${cls} ${tone(wr)}`},
+  svg("0 0 60 60", ["circle", {class: "track", cx: 30, cy: 30, r: 27}],
+    ["circle", {class: "arc", cx: 30, cy: 30, r: 27, pathLength: 100, "stroke-dasharray": `${share(wr) * 100} 100`, transform: "rotate(-90 30 30)"}]), inner);
+const wrBox = (wr, d) => ring(wr, el("span", {}, pct(wr, wr === 0 || wr === 100 ? 0 : d)), "wr");
+function gauge(wr) {
+  const at = v => { const a = Math.PI * (1 - v); return `${(100 + 84 * Math.cos(a)).toFixed(1)} ${(98 - 84 * Math.sin(a)).toFixed(1)}`; };
+  const zone = (cls, a, b) => ["path", {class: `${cls} ${tone(wr) === {z1: "bad", z2: "mid", z3: "good"}[cls] ? "on" : ""}`, d: `M${at(a)}A84 84 0 0 1 ${at(b)}`}];
+  const [cx, cy] = at(Math.max(0, Math.min(1, (wr - 40) / 20))).split(" ");
+  return el("div", {class: "gauge"}, svg("0 0 200 112", zone("z1", 0, .36), zone("z2", .44, .56), zone("z3", .64, 1), ["circle", {cx, cy, r: 9}]),
+    el("div", {}, el("span", {class: "num " + tone(wr)}, pct(wr))));
+}
+const legend = () => el("div", {class: "legend"}, [["good", "сильно, от 52%"], ["mid", "средне"], ["bad", "слабо, ниже 48%"]].map(([c, t]) => el("span", {class: c}, el("b", {}, t))));
+const panel = (...rows) => el("div", {class: "panel"}, rows);
+const heroRow = (h, wr, sub, part) => el("button", {class: "row", "aria-label": `${h.name}, побед ${pct(wr)}`, onclick: () => go("hero", {id: h.id, ...(part ? {part} : {})})}, heroPic(h),
+  el("div", {}, el("div", {class: "name"}, h.name), sub ? el("div", {class: "sub"}, sub) : null), wrBox(wr));
+const halo = m => el("button", {onclick: () => go("hero", {id: m.hero.id})}, ring(m.wr, heroPic(m.hero), "halo"),
+  el("div", {class: "name"}, m.hero.name), el("div", {class: "num " + tone(m.wr)}, pct(m.wr)));
 const buildRow = b => el("button", {class: "row", onclick: () => go("build", {id: b.id, hero: b.hero.id, n: b.n, wr: b.wr})}, heroPic(b.hero),
   el("div", {}, el("div", {class: "name"}, b.info ? b.info.name : "Билд " + b.id), el("div", {class: "sub"}, `${b.hero.name}, ${matches(b.n)}`)), wrBox(b.wr));
 const tabs = (options, current, pick) => el("div", {class: "tabs"}, options.map(([v, label]) =>
   el("button", {"aria-pressed": String(v === current), onclick: () => pick(v)}, label)));
 function filters() {
-  const make = (label, key, options, parse) => el("label", {}, label, (() => {
-    const s = el("select", {onchange: e => { filter[key] = parse(e.target.value); store.set("filter", filter); render(); }},
+  const make = (label, key, options, parse) => el("label", {}, (() => {
+    const s = el("select", {"aria-label": label, onchange: e => { filter[key] = parse(e.target.value); store.set("filter", filter); render(); }},
       options.map(([v, t]) => el("option", {value: v}, t)));
     s.value = String(filter[key]); return s;
   })());
@@ -308,22 +360,35 @@ async function copy(text) {
 /* ---------- Экраны ---------- */
 const screens = {
   async home() {
-    const [meta, builds] = await Promise.all([getMeta(), getBuilds(null, "n", 5)]);
-    return [el("div", {class: "hero0"}, el("h1", {}, "Deadlock News"), el("p", {}, "Мета, билды и контрпики")),
-      el("input", {class: "search", type: "search", readonly: "", placeholder: "Найти героя", "aria-label": "Найти героя",
-        onclick: () => openTab("heroes", {focus: true})}),
+    const [meta, builds, items] = await Promise.all([getMeta(), getBuilds(null, "n", 5), getItems().catch(() => [])]);
+    const top = meta[0], me = store.get("me");
+    const tile = (title, text, a, b, open, art, cls = "") => el("button", {class: "tile " + cls, style: `--a:${a};--b:${b}`, onclick: open},
+      el("div", {}, el("b", {}, title), el("div", {class: "sub"}, text)), art && art.length ? el("div", {class: "stackpics"}, art) : null);
+    const seen = new Set(), art = items.filter(i => !seen.has(i.item.item_slot_type) && seen.add(i.item.item_slot_type)).map(i => itemPic(i.item));
+    const faces = list => list.map(m => heroPic(m.hero));
+    return [el("div", {class: "brand"}, svg("0 0 64 64", ["circle", {cx: 32, cy: 32, r: 30, fill: "#0c5548", stroke: "#36e0b6", "stroke-width": 2.5}],
+        ["path", {fill: "#f4ebd6", d: "M14 46V36l4-7 4 7v10zM25 46V30l4-8 4 8v16z"}], ["path", {fill: "#ecc06a", d: "M36 46V24h3v-5l4-10 4 10v5h3v22z"}]), el("h1", {}, "Deadlock News")),
+      el("input", {class: "search", type: "search", readonly: "", placeholder: "Найти героя", "aria-label": "Найти героя", onclick: () => openTab("heroes", {focus: true})}),
       filters(),
-      el("h2", {}, "Лучшие герои"),
-      meta.length ? el("div", {class: "podium"}, meta.slice(0, 5).map(m => el("button", {onclick: () => go("hero", {id: m.hero.id})},
-        heroPic(m.hero, true), el("div", {class: "name"}, m.hero.name), el("div", {class: "num " + tone(m.wr)}, pct(m.wr))))) : empty(FEW),
-      el("h2", {}, "Популярные билды"), builds.list.length ? builds.list.map(buildRow) : empty(FEW), channel(), footer()];
+      top ? el("button", {class: "star", onclick: () => go("hero", {id: top.hero.id})}, heroPic(top.hero, true), el("div", {}, el("div", {}, "Лучший герой сейчас"),
+        el("div", {class: "title"}, top.hero.name), el("div", {class: "num"}, pct(top.wr)), el("div", {}, `Выигрывает ${Math.round(top.wr)} матчей из 100`))) : empty(FEW),
+      el("div", {class: "tiles"},
+        tile("Герои", "Кто силён сейчас", "#16806c", "#0b463b", () => openTab("heroes"), faces(meta.slice(1, 4))),
+        tile("Контрпики", "Кем брать врага", "#8a3f3b", "#451f24", () => go("heroes", {part: "counters"}), faces(meta.slice(-3))),
+        tile("Билды", "С ID для игры", "#8a6428", "#453113", () => openTab("builds"), builds.list.filter((b, i, l) => l.findIndex(x => x.hero.id === b.hero.id) === i).slice(0, 3).map(b => heroPic(b.hero))),
+        tile("Предметы", "Что покупают", "#5e4a93", "#2d2450", () => openTab("items"), art),
+        me ? tile(me.personaname, "Моя статистика", "#1d6a80", "#0d3643", () => go("player", {id: me.account_id, name: me.personaname, avatar: me.avatarfull}), [picture([me.avatarfull], me.personaname)], "wide")
+          : tile("Игроки", "Ранг и матчи по нику, таблица лидеров", "#1d6a80", "#0d3643", () => openTab("players"), null, "wide")),
+      meta.length > 10 ? [el("h2", {}, "Чаще побеждают"), el("div", {class: "halos"}, meta.slice(0, 5).map(halo)),
+        el("h2", {}, "Чаще проигрывают"), el("div", {class: "halos"}, meta.slice(-5).reverse().map(halo)), legend()] : null,
+      el("h2", {}, "Популярные билды"), builds.list.length ? panel(builds.list.map(buildRow)) : empty(FEW), channel(), footer()];
   },
   async heroes(p) {
     const meta = await getMeta(), list = el("div"), sort = p.sort || "wr";
     const sorted = [...meta].sort((a, b) => b[sort] - a[sort]);
     const draw = () => {
       const q = (p.query || "").trim().toLowerCase(), rows = sorted.filter(m => m.hero.name.toLowerCase().includes(q));
-      list.replaceChildren(...(rows.length ? rows.map(m => heroRow(m.hero, m.wr, `в ${pct(m.pick, 0)} матчей`))
+      list.replaceChildren(...(rows.length ? [panel(rows.map(m => heroRow(m.hero, m.wr, `${verdict(m.wr)}, в ${pct(m.pick, 0)} матчей`, p.part)))]
         : [empty(q && meta.length ? "Такого героя нет. Пишите имя на английском, например Haze." : FEW)]));
     };
     draw();
@@ -331,7 +396,7 @@ const screens = {
       oninput: e => { p.query = e.target.value; draw(); }});
     input.value = p.query || "";
     if (p.focus) { p.focus = false; setTimeout(() => input.focus(), 50); }
-    return [el("h1", {}, "Герои"), input, filters(), tabs([["wr", "По победам"], ["pick", "По популярности"]], sort, v => set({sort: v})), list, footer()];
+    return [p.part ? back() : null, el("h1", {}, p.part ? "Против кого играете?" : "Герои"), input, filters(), tabs([["wr", "По победам"], ["pick", "По популярности"]], sort, v => set({sort: v})), legend(), list, footer()];
   },
   async hero(p) {
     const [heroes, meta] = await Promise.all([getHeroes(), getMeta()]);
@@ -340,27 +405,28 @@ const screens = {
     let body;
     if (part === "builds") {
       const {list} = await getBuilds(p.id, "n", 12);
-      body = list.length ? list.map(buildRow) : [empty(FEW)];
+      body = list.length ? [panel(list.map(buildRow))] : [empty(FEW)];
     } else if (part === "items") body = itemBlocks(await getItems(p.id), p, 6, m && m.n);
     else {
       const allies = part === "allies", rows = await getPairs(p.id, allies);
-      const best = [el("h2", {}, allies ? "Лучшие союзники" : "Удобные враги"), rows.slice(0, 7).map(r => heroRow(r.hero, r.wr))];
-      const worst = [el("h2", {}, allies ? "Худшие союзники" : "Контрпики"), rows.slice(-7).reverse().map(r => heroRow(r.hero, r.wr))];
+      const best = [el("h2", {}, allies ? "Лучшие союзники" : "Удобные враги"), panel(rows.slice(0, 7).map(r => heroRow(r.hero, r.wr)))];
+      const worst = [el("h2", {}, allies ? "Худшие союзники" : "Контрпики"), panel(rows.slice(-7).reverse().map(r => heroRow(r.hero, r.wr)))];
       body = rows.length < 14 ? [empty(FEW)] : [...(allies ? [...best, ...worst] : [...worst, ...best]),
         el("p", {class: "foot"}, `Процент побед ${h.name} ${allies ? "в команде с этим героем" : "против этого героя"}.`)];
     }
     return [back(), el("div", {class: "frame portrait"}, heroPic(h, true), el("div", {}, el("h1", {}, h.name),
-        m ? el("div", {class: "big num " + tone(m.wr)}, pct(m.wr)) : null, m ? el("div", {class: "sub"}, `побед, ${place + 1}-е место из ${meta.length}`) : null)),
-      m ? el("dl", {class: "facts"}, fact("Выбирают", `в ${pct(m.pick, 0)} матчей`), fact("Убийства / смерти / помощь", m.kda.join(" / ")), fact("Сыграно", matches(m.n))) : empty(FEW),
+        m ? gauge(m.wr) : null)),
+      m ? [el("p", {class: "verdict"}, `Выигрывает ${Math.round(m.wr)} ${many(Math.round(m.wr), "матч", "матча", "матчей")} из 100, ${place + 1}-е место среди ${meta.length} героев`),
+        el("dl", {class: "facts"}, fact("Выбирают в", pct(m.pick, 0) + " игр"), fact("У / С / П", m.kda.join(" / ")), fact("Матчей", times(m.n)))] : empty(FEW),
       filters(), tabs([["builds", "Билды"], ["counters", "Контрпики"], ["allies", "Союзники"], ["items", "Предметы"]], part, v => set({part: v})), body, footer()];
   },
   async builds(p) {
     const heroes = await getHeroes(), sort = p.sort || "n", {list, least} = await getBuilds(p.hero || null, sort, 15);
-    const pick = el("select", {onchange: e => set({hero: Number(e.target.value)})}, el("option", {value: 0}, "Все герои"),
+    const pick = el("select", {"aria-label": "Герой", onchange: e => set({hero: Number(e.target.value)})}, el("option", {value: 0}, "Все герои"),
       [...heroes.values()].sort((a, b) => a.name.localeCompare(b.name)).map(h => el("option", {value: h.id}, h.name)));
     pick.value = String(p.hero || 0);
-    return [el("h1", {}, "Билды"), el("div", {class: "filters", style: "grid-template-columns:1fr;padding:0"}, el("label", {}, "Герой", pick)), filters(),
-      tabs([["n", "По популярности"], ["wr", "По победам"]], sort, v => set({sort: v})), list.length ? list.map(buildRow) : empty(FEW),
+    return [el("h1", {}, "Билды"), el("div", {class: "filters", style: "padding:0"}, el("label", {}, pick)), filters(),
+      tabs([["n", "По популярности"], ["wr", "По победам"]], sort, v => set({sort: v})), list.length ? [legend(), panel(list.map(buildRow))] : empty(FEW),
       sort === "wr" && list.length ? el("p", {class: "foot"}, `В списке билды, у которых не меньше ${num(least)} матчей.`) : null, footer()];
   },
   async build(p) {
@@ -369,9 +435,9 @@ const screens = {
     if (!info) return [back(), empty("Автор удалил или скрыл этот билд.")];
     const groups = (info.details.mod_categories || []).map(c => ({name: c.name, optional: c.optional,
       items: (c.mods || []).map(x => all.get(x.ability_id)).filter(Boolean)})).filter(c => c.items.length);
-    return [back(), el("div", {class: "frame", style: "margin-top:20px"},
-        el("div", {class: "name", style: "font:800 27px/1.05 var(--serif)"}, info.name),
-        el("div", {class: "sub", style: "padding-top:6px"}, `${h.name}, ${matches(p.n)}, `, el("span", {class: tone(p.wr)}, pct(p.wr) + " побед")),
+    return [back(), el("div", {class: "frame", style: "margin-top:14px"},
+        el("div", {style: "display:grid;grid-template-columns:1fr auto;gap:12px;align-items:center"}, el("div", {}, el("div", {style: "font:800 27px/1.05 var(--serif);overflow-wrap:anywhere"}, info.name),
+          el("div", {class: "sub", style: "padding-top:6px"}, `${h.name}, ${matches(p.n)}`)), wrBox(p.wr)),
         el("div", {class: "idline"}, el("div", {}, el("div", {class: "sub"}, "ID билда"), el("div", {class: "num"}, String(p.id))),
           el("button", {class: "act", onclick: () => copy(String(p.id))}, "Скопировать ID"))),
       el("p", {class: "foot", style: "padding-top:12px"}, "Вставьте ID в поиск билдов в игре."),
@@ -389,22 +455,22 @@ const screens = {
     if (part === "top") {
       const region = p.region || "Europe";
       const [heroes, board] = await Promise.all([getHeroes(), load("/v1/leaderboard/" + region)]);
-      return [...top, tabs(REGIONS, region, v => set({region: v})), board.entries.slice(0, 50).map(e => {
+      return [...top, tabs(REGIONS, region, v => set({region: v})), panel(board.entries.slice(0, 50).map(e => {
         const ids = e.possible_account_ids || [], favs = (e.top_hero_ids || []).map(i => heroes.get(i)).filter(Boolean).slice(0, 3);
-        const row = [el("div", {class: "num gold", style: "min-width:30px;font-size:21px"}, String(e.rank || "")), el("div", {class: "name"}, e.account_name || "Без имени"),
-          el("div", {style: "display:flex;gap:4px"}, favs.map(h => { const i = heroPic(h); i.style.cssText = "width:36px;height:36px"; return i; }))];
+        const row = [el("div", {class: "num mid", style: "min-width:30px;font-size:21px"}, String(e.rank || "")), el("div", {class: "name"}, e.account_name || "Без имени"),
+          el("div", {style: "display:flex;gap:4px"}, favs.map(h => { const i = heroPic(h); i.style.cssText = "width:38px;height:38px"; return i; }))];
         return ids.length === 1 ? el("button", {class: "row", onclick: () => go("player", {id: ids[0], name: e.account_name})}, row) : el("div", {class: "row"}, row);
-      }), footer()];
+      })), footer()];
     }
     const found = p.query ? await load("/v1/players/steam-search", {search_query: p.query}) : [];
     const input = el("input", {class: "search", type: "search", enterkeyhint: "search", placeholder: "Ник в Steam", "aria-label": "Ник в Steam", autocomplete: "off"});
     input.value = p.query || "";
     const person = (x, sub) => el("button", {class: "row", onclick: () => go("player", {id: x.account_id, name: x.personaname, avatar: x.avatarfull})},
-      picture([x.avatarmedium, x.avatarfull], x.personaname, "round"), el("div", {}, el("div", {class: "name"}, x.personaname), el("div", {class: "sub"}, sub)));
+      picture([x.avatarmedium, x.avatarfull], x.personaname, ""), el("div", {}, el("div", {class: "name"}, x.personaname), el("div", {class: "sub"}, sub)));
     return [...top, el("form", {style: "display:grid;grid-template-columns:1fr auto;gap:8px;padding:16px 0 6px",
         onsubmit: e => { e.preventDefault(); input.blur(); set({query: input.value.trim()}); }}, input, el("button", {class: "act"}, "Найти")),
-      me && !p.query ? [el("h2", {}, "Мой профиль"), person(me, "Открыть статистику")] : null,
-      p.query ? (found.length ? found.slice(0, 20).map(x => person(x, "ID " + x.account_id)) : empty("Никого не нашли. Проверьте ник или введите его целиком."))
+      me && !p.query ? [el("h2", {}, "Мой профиль"), panel(person(me, "Открыть статистику"))] : null,
+      p.query ? (found.length ? [el("div", {style: "height:10px"}), panel(found.slice(0, 20).map(x => person(x, "ID " + x.account_id)))] : empty("Никого не нашли. Проверьте ник или введите его целиком."))
         : me ? null : empty("Введите ник, чтобы увидеть ранг, винрейт и последние матчи."), footer()];
   },
   async player(p) {
@@ -418,15 +484,15 @@ const screens = {
     const mine = store.get("me"), isMe = mine && mine.account_id === p.id;
     const title = rank && RANKS[rank.rank - 1] ? `${RANKS[rank.rank - 1]} ${rank.subrank}` : "Ранг неизвестен";
     return [back(), el("div", {class: "frame portrait"}, picture([p.avatar], p.name || "?"), el("div", {}, el("h1", {style: "font-size:29px"}, p.name || "Игрок"),
-        el("div", {style: "font-weight:600;font-size:19px"}, title), games.length ? el("div", {class: "big num " + tone(wr(games)), style: "padding-top:8px"}, pct(wr(games), 0)) : null,
-        games.length ? el("div", {class: "sub"}, `побед, последние ${matches(games.length)}`) : null)),
+        games.length ? gauge(wr(games)) : null, el("div", {style: "text-align:center;font-weight:600;font-size:19px"}, title))),
+      games.length ? el("p", {class: "verdict"}, `Побед: ${games.filter(g => g.win).length} из ${games.length} последних матчей`) : null,
       el("button", {class: "back", onclick: () => { store.set("me", isMe ? null : {account_id: p.id, personaname: p.name || "Игрок", avatarfull: p.avatar || ""}); toast(isMe ? "Профиль убран" : "Профиль сохранён"); render(); }},
         isMe ? "Убрать из «Мой профиль»" : "Это я, запомнить профиль"),
-      games.length ? [el("h2", {}, "Любимые герои"), best.map(([id, l]) => heroRow(heroes.get(id), wr(l), matches(l.length))),
-        el("h2", {}, "Последние матчи"), games.slice(0, 20).map(g => el("div", {class: "row"}, heroPic(heroes.get(g.hero_id)),
+      games.length ? [el("h2", {}, "Любимые герои"), panel(best.map(([id, l]) => heroRow(heroes.get(id), wr(l), matches(l.length)))),
+        el("h2", {}, "Последние матчи"), el("div", {class: "form", style: "padding-bottom:12px", role: "img", "aria-label": "Победы и поражения, новые слева"}, games.slice(0, 20).map(g => el("i", {class: g.win ? "good" : "bad"}))), panel(games.slice(0, 20).map(g => el("div", {class: "row"}, heroPic(heroes.get(g.hero_id)),
           el("div", {}, el("div", {class: "name"}, `${g.player_kills} / ${g.player_deaths} / ${g.player_assists}`),
             el("div", {class: "sub"}, `${new Date(g.start_time * 1000).toLocaleDateString("ru-RU", {day: "numeric", month: "long"})}, ${Math.round(g.match_duration_s / 60)} мин`)),
-          el("div", {class: "name " + (g.win ? "gold" : "red")}, g.win ? "Победа" : "Поражение")))] : empty("Матчей не видно. Возможно, их нет в базе или профиль закрыт."), footer()];
+          el("div", {class: "chip " + (g.win ? "good" : "bad")}, g.win ? "Победа" : "Поражение"))))] : empty("Матчей не видно. Возможно, их нет в базе или профиль закрыт."), footer()];
   }
 };
 // Стандартные разделы приходят служебными именами вроде #Citadel_HeroBuilds_EarlyGame
@@ -443,19 +509,19 @@ function itemBlocks(rows, p, limit, total) {
   const chosen = p.slot || "";
   rows = rows.filter(r => !chosen || r.item.item_slot_type === chosen);
   const tiers = [...new Set(rows.map(r => r.item.item_tier))].sort((a, b) => a - b);
-  return [tabs([["", "Все"], ...Object.entries(SLOTS).map(([k, v]) => [k, v[0]])], chosen, v => set({slot: v})),
-    tiers.length ? tiers.map(t => [el("h2", {}, "Тир " + t), rows.filter(r => r.item.item_tier === t).slice(0, limit).map(r =>
+  return [tabs([["", "Все"], ...Object.entries(SLOTS).map(([k, v]) => [k, v[0]])], chosen, v => set({slot: v})), legend(),
+    tiers.length ? tiers.map(t => [el("h2", {}, "Тир " + t), panel(rows.filter(r => r.item.item_tier === t).slice(0, limit).map(r =>
       el("div", {class: "row"}, itemPic(r.item), el("div", {}, el("div", {class: "name"}, r.item.name),
-        el("div", {class: "sub"}, total ? `в ${pct(Math.min(100, 100 * r.n / total), 0)} игр, на ${r.min}-й мин` : `покупок: ${times(r.n)}, на ${r.min}-й мин`)), wrBox(r.wr, 0)))]) : empty(FEW)];
+        el("div", {class: "sub"}, total ? `в ${pct(Math.min(100, 100 * r.n / total), 0)} игр, на ${r.min}-й мин` : `покупок: ${times(r.n)}, на ${r.min}-й мин`)), wrBox(r.wr, 0))))]) : empty(FEW)];
 }
 function abilityGrid(info, all) {
   const steps = ((info.details.ability_order || {}).currency_changes || []).filter(s => all.has(s.ability_id));
   if (!steps.length) return null;
   const ids = [...new Set(steps.map(s => s.ability_id))], seen = new Set();
   const cells = steps.map(s => { const first = !seen.has(s.ability_id); seen.add(s.ability_id); return {id: s.ability_id, first, cost: Math.abs(s.delta)}; });
-  return [el("h2", {}, "Прокачка"), el("div", {class: "grid"}, el("table", {}, ids.map(id => el("tr", {}, el("th", {scope: "row"}, all.get(id).name),
+  return [el("h2", {}, "Прокачка"), el("div", {class: "panel grid"}, el("table", {}, ids.map(id => el("tr", {}, el("th", {scope: "row"}, all.get(id).name),
       cells.map(c => c.id !== id ? el("td") : el("td", {class: "on", "aria-label": c.first ? "открыть" : "улучшить за " + c.cost}, c.first ? el("b") : String(c.cost))))))),
-    el("p", {class: "foot", style: "padding-top:8px"}, "Ромб: открыть способность. Цифра: улучшить за столько очков.")];
+    el("p", {class: "foot", style: "padding-top:8px"}, "Точка: открыть способность. Цифра: улучшить за столько очков.")];
 }
 
 /* ---------- Навигация ---------- */
@@ -474,13 +540,9 @@ function openTab(tab, params) { stack = [{screen: tab, ...params}]; tick(); rend
 async function render(moved) {
   const mine = ++turn, p = here();
   if (inTg) stack.length > 1 ? tg.BackButton.show() : tg.BackButton.hide();
-  const NS = "http://www.w3.org/2000/svg";
-  $("nav").replaceChildren(...Object.entries(ICONS).map(([id, [label, d]]) => {
-    const svg = document.createElementNS(NS, "svg"), path = document.createElementNS(NS, "path");
-    svg.setAttribute("viewBox", "0 0 24 24"); svg.setAttribute("aria-hidden", "true"); path.setAttribute("d", d); svg.append(path);
-    return el("button", {"aria-current": stack[0].screen === id ? "page" : null, onclick: () => openTab(id)}, svg, label);
-  }));
-  const wait = setTimeout(() => { if (mine === turn) { app.replaceChildren(empty("Загружаю…")); scrollTo(0, 0); } }, 300);
+  $("nav").replaceChildren(...Object.entries(ICONS).map(([id, [label, d]]) =>
+    el("button", {"aria-current": stack[0].screen === id ? "page" : null, onclick: () => openTab(id)}, svg("0 0 24 24", ["path", {d}]), label)));
+  const wait = setTimeout(() => { if (mine === turn) { app.replaceChildren(el("div", {class: "wait", role: "status", "aria-label": "Загружаю"}), el("div", {class: "wait"}), el("div", {class: "wait"})); scrollTo(0, 0); } }, 300);
   let view;
   try { view = await screens[p.screen](p); }
   catch (e) {
@@ -495,7 +557,7 @@ async function render(moved) {
 }
 if (inTg) {
   tg.ready(); tg.expand(); tg.BackButton.onClick(goBack);
-  if (tg.isVersionAtLeast("6.1")) { tg.setHeaderColor("#0b4238"); tg.setBackgroundColor("#04110f"); }
+  if (tg.isVersionAtLeast("6.1")) { tg.setHeaderColor("#0a3a32"); tg.setBackgroundColor("#04110f"); }
 }
 render();
 </script>
