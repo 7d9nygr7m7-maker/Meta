@@ -133,6 +133,31 @@ h2{font-size:25px;padding:30px 0 12px}
 .form{display:flex;gap:5px}
 .form i{flex:1;max-width:16px;aspect-ratio:1;border-radius:50%;background:currentColor}
 
+/* Новое: избранное, подбор, карточки, новости */
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.pair .soft{margin:0}
+.pickers{display:grid;grid-template-columns:repeat(auto-fill,minmax(62px,1fr));gap:10px 6px;padding:8px 0}
+.pickers button{padding:0;min-width:0;display:grid;justify-items:center;font-size:13px;line-height:1.1;color:var(--dim)}
+.pickers .pic{width:54px;height:54px;margin-bottom:4px;box-shadow:0 0 0 2px transparent}
+.pickers button[aria-pressed=true]{color:var(--cream);font-weight:700}
+.pickers button[aria-pressed=true] .pic{box-shadow:0 0 0 3px var(--bad)}
+.pickers button:disabled{opacity:.4}
+.duel{display:grid;grid-template-columns:1fr auto 1fr;gap:10px;align-items:center;min-height:52px;text-align:center}
+.duel+.duel{border-top:1px solid var(--line)}
+.duel .name{font-size:21px}
+.duel .win{color:var(--good)}
+.weeks{display:flex;gap:6px;padding:10px 0 8px;text-align:center}
+.weeks div{flex:1;min-width:0;font-size:13px;color:var(--dim)}
+.weeks .bar{position:relative;height:84px;border-radius:10px;background:rgb(255 255 255/.05);overflow:hidden;margin-bottom:5px}
+.weeks .bar i{position:absolute;left:0;right:0;bottom:0;background:currentColor;border-radius:10px 10px 0 0}
+.weeks .good{color:var(--good)}.weeks .mid{color:var(--gold)}.weeks .bad{color:var(--bad)}
+.weeks b{display:block;color:var(--cream)}
+.shot{display:block;width:100%;border-radius:24px;margin-top:14px;-webkit-touch-callout:default}
+.news{display:flex;gap:12px;overflow-x:auto;scrollbar-width:none;margin:0 -16px;padding:0 16px;scroll-snap-type:x proximity}
+.news button{flex:0 0 74%;max-width:290px;padding:0;text-align:left;border-radius:24px;overflow:hidden;background:var(--panel);border:1px solid var(--line);scroll-snap-align:center;display:flex;flex-direction:column}
+.news img{width:100%;aspect-ratio:4/3;object-fit:cover;object-position:top}
+.news div{padding:12px 15px 15px}
+.news .name{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 /* Матч */
 .score{display:grid;grid-template-columns:1fr auto 1fr;gap:8px;align-items:center;text-align:center;padding-top:12px}
 .score .num{font-size:46px;line-height:1}
@@ -186,6 +211,7 @@ const CHANNEL = "https://t.me/cybersport_deadl0ck";
 const MIN = 100;
 const SLOTS = {weapon: ["Оружие", "#f6d9ac", "#cf8738"], vitality: ["Живучесть", "#dcedb4", "#78a93f"], spirit: ["Дух", "#e3d2f8", "#9166c8"]};
 const RANKS = ["Initiate", "Seeker", "Acolyte", "Sentinel", "Mystic", "Ritualist", "Emissary", "Oracle", "Phantom", "Ascendant", "Eternus"];
+const NEWS = "https://raw.githubusercontent.com/7d9nygr7m7-maker/Meta/main/news.json";
 const REGIONS = [["Europe", "Европа"], ["NAmerica", "Сев. Америка"], ["Asia", "Азия"], ["SAmerica", "Юж. Америка"], ["Oceania", "Океания"]];
 const tg = window.Telegram && window.Telegram.WebApp, inTg = !!(tg && tg.initData);
 const $ = id => document.getElementById(id), app = $("app");
@@ -199,6 +225,17 @@ function saveMe(me) {
   store.set("me", me);
   if (cloud) me ? cloud.setItem("me", JSON.stringify(me)) : cloud.removeItem("me");
 }
+const favs = {heroes: [], builds: [], ...store.get("favs")};
+function toggleFav(kind, id, extra) {
+  const list = favs[kind], at = list.findIndex(x => x.id === id);
+  if (at >= 0) list.splice(at, 1); else list.unshift({id, ...extra});
+  list.length = Math.min(list.length, 20);
+  store.set("favs", favs);
+  if (cloud) cloud.setItem("favs", JSON.stringify(favs));
+  toast(at >= 0 ? "Убрано из избранного" : "Добавлено в избранное"); render();
+}
+const favButton = (kind, id, extra) => el("button", {class: "soft", onclick: () => toggleFav(kind, id, extra)},
+  favs[kind].some(x => x.id === id) ? "Убрать из избранного" : "Добавить в избранное");
 const filter = {rank: "", days: 14, ...store.get("filter")};
 let stack = [{screen: "home"}], turn = 0;
 const here = () => stack[stack.length - 1];
@@ -231,7 +268,7 @@ function load(path, params = {}) {
   const url = new URL(API + path);
   for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
   if (path.includes("/analytics/") && !params.account_ids) {
-    url.searchParams.set("min_unix_timestamp", (Math.floor(Date.now() / 864e5) - filter.days) * 86400);
+    if (!params.min_unix_timestamp) url.searchParams.set("min_unix_timestamp", (Math.floor(Date.now() / 864e5) - filter.days) * 86400);
     if (filter.rank === "high") url.searchParams.set("min_average_badge", 91);
     else if (filter.rank) {
       url.searchParams.set("min_average_badge", filter.rank * 10);
@@ -398,7 +435,7 @@ async function copy(text) {
 /* ---------- Экраны ---------- */
 const screens = {
   async home() {
-    const [meta, builds, items] = await Promise.all([getMeta(), getBuilds(null, "n", 5), getItems().catch(() => [])]);
+    const [meta, builds, items, heroes] = await Promise.all([getMeta(), getBuilds(null, "n", 5), getItems().catch(() => []), getHeroes()]);
     const top = meta[0], me = store.get("me");
     const tile = (title, text, a, b, open, art, cls = "") => el("button", {class: "tile " + cls, style: `--a:${a};--b:${b}`, onclick: open},
       el("div", {}, el("b", {}, title), el("div", {class: "sub"}, text)), art && art.length ? el("div", {class: "stackpics"}, art) : null);
@@ -415,9 +452,16 @@ const screens = {
         tile("Контрпики", "Кем брать врага", "#8a3f3b", "#451f24", () => go("heroes", {part: "counters"}), faces(meta.slice(-3))),
         tile("Билды", "С ID для игры", "#8a6428", "#453113", () => openTab("builds"), builds.list.filter((b, i, l) => l.findIndex(x => x.hero.id === b.hero.id) === i).slice(0, 3).map(b => heroPic(b.hero))),
         tile("Предметы", "Что покупают", "#5e4a93", "#2d2450", () => openTab("items"), art),
+        tile("Подбор героя", "Кого взять против врагов", "#1a6b87", "#0c3444", () => go("draft"), null),
+        tile("Что изменилось", "Кто вырос за неделю", "#7a4a86", "#38203f", () => go("changes"), null),
         me ? tile(me.personaname, "Моя статистика и матчи", "#1d6a80", "#0d3643", () => openTab("me"), [picture([me.avatarfull], me.personaname)], "wide")
           : tile("Мой профиль", "Сохраните ник и следите за своей игрой", "#1d6a80", "#0d3643", () => openTab("me"), null, "wide"),
         tile("Игроки", "Поиск по нику и таблица лидеров", "#285c46", "#133226", () => go("players"), null, "wide")),
+      favs.heroes.length || favs.builds.length ? [el("h2", {}, "Избранное"),
+        favs.heroes.length ? el("div", {class: "halos"}, favs.heroes.map(f => meta.find(m => m.hero.id === f.id)).filter(Boolean).slice(0, 10).map(halo)) : null,
+        favs.builds.length ? el("div", {class: "panel", style: "margin-top:12px"}, favs.builds.filter(b => heroes.has(b.hero)).map(b => el("button", {class: "row", onclick: () => go("build", {id: b.id, hero: b.hero})},
+          heroPic(heroes.get(b.hero)), el("div", {}, el("div", {class: "name"}, b.name), el("div", {class: "sub"}, heroes.get(b.hero).name))))) : null] : null,
+      newsStrip(),
       meta.length > 10 ? [el("h2", {}, "Чаще побеждают"), el("div", {class: "halos"}, meta.slice(0, 5).map(halo)),
         el("h2", {}, "Чаще проигрывают"), el("div", {class: "halos"}, meta.slice(-5).reverse().map(halo)), legend()] : null,
       el("h2", {}, "Популярные билды"), builds.list.length ? panel(builds.list.map(buildRow)) : empty(FEW), channel(), footer()];
@@ -456,7 +500,7 @@ const screens = {
         m ? gauge(m.wr) : null)),
       m ? [el("p", {class: "verdict"}, `Выигрывает ${Math.round(m.wr)} ${many(Math.round(m.wr), "матч", "матча", "матчей")} из 100, ${place + 1}-е место среди ${meta.length} героев`),
         el("dl", {class: "facts"}, fact("Выбирают в", pct(m.pick, 0) + " игр"), fact("У / С / П", m.kda.join(" / ")), fact("Матчей", times(m.n)))] : empty(FEW),
-      filters(), tabs([["builds", "Билды"], ["counters", "Контрпики"], ["allies", "Союзники"], ["items", "Предметы"]], part, v => set({part: v})), body, footer()];
+      favButton("heroes", p.id), filters(), tabs([["builds", "Билды"], ["counters", "Контрпики"], ["allies", "Союзники"], ["items", "Предметы"]], part, v => set({part: v})), body, footer()];
   },
   async builds(p) {
     const heroes = await getHeroes(), sort = p.sort || "n", {list, least} = await getBuilds(p.hero || null, sort, 15);
@@ -470,15 +514,19 @@ const screens = {
   async build(p) {
     const [heroes, all, info] = await Promise.all([getHeroes(), getAssets(), getBuild(p.id)]);
     const h = heroes.get(p.hero);
-    if (!info) return [back(), empty("Автор удалил или скрыл этот билд.")];
+    if (!info) return [back(), empty("Автор удалил или скрыл этот билд."), favs.builds.some(b => b.id === p.id) ? favButton("builds", p.id) : null];
+    if (!p.n) {
+      const row = (await load("/v1/analytics/hero-build-stats", {min_matches: MIN, hero_ids: p.hero}).catch(() => [])).find(x => x.hero_build_id === p.id);
+      if (row) Object.assign(p, {n: row.matches, wr: 100 * row.wins / row.matches});
+    }
     const groups = (info.details.mod_categories || []).map(c => ({name: c.name, optional: c.optional,
       items: (c.mods || []).map(x => all.get(x.ability_id)).filter(Boolean)})).filter(c => c.items.length);
     return [back(), el("div", {class: "frame", style: "margin-top:14px"},
         el("div", {style: "display:grid;grid-template-columns:1fr auto;gap:12px;align-items:center"}, el("div", {}, el("div", {style: "font:800 27px/1.05 var(--serif);overflow-wrap:anywhere"}, info.name),
-          el("div", {class: "sub", style: "padding-top:6px"}, `${h.name}, ${matches(p.n)}`)), wrBox(p.wr)),
+          el("div", {class: "sub", style: "padding-top:6px"}, p.n ? `${h.name}, ${matches(p.n)}` : h.name)), p.n ? wrBox(p.wr) : null),
         el("div", {class: "idline"}, el("div", {}, el("div", {class: "sub"}, "ID билда"), el("div", {class: "num"}, String(p.id))),
           el("button", {class: "act", onclick: () => copy(String(p.id))}, "Скопировать ID"))),
-      el("p", {class: "foot", style: "padding-top:12px"}, "Вставьте ID в поиск билдов в игре."),
+      el("p", {class: "foot", style: "padding-top:12px"}, "Вставьте ID в поиск билдов в игре."), favButton("builds", p.id, {hero: p.hero, name: info.name.slice(0, 60)}),
       abilityGrid(info, all),
       groups.map(g => [el("h2", {}, groupName(g.name)), g.optional ? el("p", {class: "sub", style: "padding-bottom:10px"}, "По ситуации") : null,
         el("div", {class: "items"}, g.items.map(i => el("div", {}, itemPic(i), el("span", {}, i.name))))]),
@@ -520,6 +568,64 @@ const screens = {
   async player(p) {
     const me = store.get("me");
     return [back(), await person(p, p, Boolean(me && me.account_id === p.id)), footer()];
+  },
+  async draft(p) {
+    const me = store.get("me"), enemies = p.enemies || (p.enemies = []), mineOnly = Boolean(p.mine && me);
+    const [heroes, rows, games] = await Promise.all([getHeroes(), load("/v1/analytics/hero-counter-stats", {same_lane_filter: false}), mineOnly ? getGames(me.account_id) : []]);
+    const count = new Map(); for (const g of games) count.set(g.hero_id, (count.get(g.hero_id) || 0) + 1);
+    const table = new Map();
+    for (const x of rows) if (enemies.includes(x.enemy_hero_id) && x.matches_played >= MIN && heroes.has(x.hero_id) && !enemies.includes(x.hero_id))
+      table.set(x.hero_id, [...(table.get(x.hero_id) || []), {foe: heroes.get(x.enemy_hero_id), wr: 100 * x.wins / x.matches_played}]);
+    const scored = [...table].filter(([id, l]) => l.length === enemies.length && (!mineOnly || (count.get(id) || 0) >= 5))
+      .map(([id, l]) => ({hero: heroes.get(id), wr: l.reduce((n, x) => n + x.wr, 0) / l.length, best: l.reduce((a, b) => b.wr > a.wr ? b : a), worst: l.reduce((a, b) => b.wr < a.wr ? b : a)})).sort((a, b) => b.wr - a.wr);
+    const flip = id => set({enemies: enemies.includes(id) ? enemies.filter(x => x !== id) : [...enemies, id]});
+    const line = (x, good) => heroRow(x.hero, x.wr, enemies.length < 2 ? "" : good ? `сильнее всего против ${x.best.foe.name}` : `слабее всего против ${x.worst.foe.name}`);
+    return [back(), el("h1", {}, "Подбор героя"), el("p", {class: "sub", style: "font-size:17px"}, enemies.length ? `Врагов отмечено: ${enemies.length} из 6` : "Отметьте героев вражеской команды."),
+      el("div", {class: "pickers"}, [...heroes.values()].sort((a, b) => a.name.localeCompare(b.name)).map(h => el("button", {"aria-pressed": String(enemies.includes(h.id)),
+        ...(enemies.length >= 6 && !enemies.includes(h.id) ? {disabled: ""} : {}), onclick: () => flip(h.id)}, heroPic(h), h.name))),
+      enemies.length ? [el("button", {class: "soft", onclick: () => set({enemies: []})}, "Очистить выбор"), filters(),
+        me ? tabs([[false, "Все герои"], [true, "Мои герои"]], mineOnly, v => set({mine: v})) : null,
+        scored.length ? [el("h2", {}, "Кого взять"), panel(scored.slice(0, 7).map(x => line(x, true))),
+          scored.length > 12 ? [el("h2", {}, "Кого не брать"), panel(scored.slice(-4).reverse().map(x => line(x, false)))] : null,
+          el("p", {class: "foot"}, "Это средний винрейт героя против каждого из отмеченных врагов, а не шанс выиграть весь матч.")]
+          : empty(mineOnly ? "Нет героев, на которых вы сыграли от 5 матчей. Посмотрите «Все герои»." : FEW)] : null, footer()];
+  },
+  async changes() {
+    const list = await getChanges();
+    const row = x => el("button", {class: "row", onclick: () => go("hero", {id: x.hero.id})}, heroPic(x.hero), el("div", {}, el("div", {class: "name"}, x.hero.name),
+      el("div", {class: "sub"}, `было ${pct(x.before)}, стало ${pct(x.wr)}`), el("div", {class: "sub"}, `в ${pct(x.pick, 0)} матчей, раньше ${pct(x.pickBefore, 0)}`)), el("div", {class: "chip " + (x.diff >= 0 ? "good" : "bad")}, signed(x.diff)));
+    const up = list.filter(x => x.diff > 0).slice(0, 7), down = list.filter(x => x.diff < 0).slice(-7).reverse();
+    return [back(), el("h1", {}, "Что изменилось"), el("p", {class: "sub", style: "font-size:17px;padding-bottom:4px"}, "Последние 7 дней против предыдущих семи."), rankOnly(),
+      list.length ? [el("button", {class: "soft", onclick: () => go("card", {kind: "changes"})}, "Сделать картинку для поста"), up.length ? [el("h2", {}, "Выросли"), panel(up.map(row))] : null, down.length ? [el("h2", {}, "Просели"), panel(down.map(row))] : null] : empty(FEW), footer()];
+  },
+  async friend(p) {
+    return [back(), el("h1", {}, "С кем сравнить?"), await finder(p, "Введите ник друга в Steam или ссылку на его профиль.", x => go("duel", {a: p.me, b: {id: x.account_id, name: x.personaname}})), footer()];
+  },
+  async duel(p) {
+    const [heroes, steam, ga, gb] = await Promise.all([getHeroes(), load("/v1/players/steam", {account_ids: `${p.a.id},${p.b.id}`}).catch(() => []), getGames(p.a.id), getGames(p.b.id)]);
+    if (!ga.length || !gb.length) return [back(), empty(`Нечего сравнить: у игрока ${ga.length ? p.b.name : p.a.name} нет матчей в базе.`)];
+    const a = ga.slice(0, 100), b = gb.slice(0, 100), mean = (l, k) => l.reduce((n, g) => n + g[k], 0) / l.length, wr = l => 100 * l.filter(g => g.win).length / l.length;
+    const rate = l => mean(l, "net_worth") / Math.max(1, mean(l, "match_duration_s") / 60), one = n => n.toFixed(1).replace(".", ",");
+    const line = (title, x, y, show, less) => { const lead = Math.sign(x - y) * (less ? -1 : 1);
+      return el("div", {class: "duel"}, el("div", {class: "name " + (lead > 0 ? "win" : "")}, show(x)), el("div", {class: "sub"}, title), el("div", {class: "name " + (lead < 0 ? "win" : "")}, show(y))); };
+    const face = x => { const s = steam.find(y => y.account_id === x.id); const pic = picture([s && s.avatarfull], x.name); pic.style.cssText = "width:84px;height:84px;margin:0 auto 8px"; return el("div", {}, pic, el("div", {class: "name"}, x.name)); };
+    const by = l => { const m = new Map(); for (const g of l) m.set(g.hero_id, [...(m.get(g.hero_id) || []), g]); return m; }, ha = by(ga), hb = by(gb);
+    const shared = [...ha].filter(([id, l]) => l.length >= 3 && (hb.get(id) || []).length >= 3).map(([id, l]) => ({hero: heroes.get(id), x: l, y: hb.get(id)})).sort((m, n) => Math.min(n.x.length, n.y.length) - Math.min(m.x.length, m.y.length)).slice(0, 10);
+    return [back(), el("div", {class: "frame", style: "margin-top:14px"}, el("div", {class: "duel"}, face(p.a), el("div", {class: "num", style: "font-size:26px;color:var(--gold)"}, "VS"), face(p.b))),
+      el("h2", {}, "Последние матчи"), panel(line("винрейт", wr(a), wr(b), n => pct(n, 0)), line("убийства", mean(a, "player_kills"), mean(b, "player_kills"), one), line("смерти", mean(a, "player_deaths"), mean(b, "player_deaths"), one, true),
+        line("помощь", mean(a, "player_assists"), mean(b, "player_assists"), one), line("душ в минуту", rate(a), rate(b), num), line("матчей в базе", ga.length, gb.length, num)),
+      el("p", {class: "foot", style: "padding-top:10px"}, "Средние за последние 100 матчей каждого. Зелёным отмечен тот, у кого лучше."),
+      shared.length ? [el("h2", {}, "Общие герои"), panel(shared.map(h => { const l = wr(h.x), m = wr(h.y); return el("div", {class: "duel"},
+        el("div", {}, el("div", {class: "name " + (l > m ? "win" : "")}, pct(l, 0)), el("div", {class: "sub"}, matches(h.x.length))), el("div", {style: "display:grid;justify-items:center;width:96px"}, heroPic(h.hero), el("div", {class: "sub"}, h.hero.name)),
+        el("div", {}, el("div", {class: "name " + (m > l ? "win" : "")}, pct(m, 0)), el("div", {class: "sub"}, matches(h.y.length)))); }))] : null, footer()];
+  },
+  async card(p) {
+    const canvas = p.kind === "changes" ? await changesCard() : await playerCard(p.player), blob = await new Promise(ok => canvas.toBlob(ok, "image/png"));
+    const file = new File([blob], "deadlock-news.png", {type: "image/png"}), can = Boolean(navigator.canShare && navigator.canShare({files: [file]}));
+    const text = p.kind === "changes" ? "Что изменилось в мете Deadlock за неделю" : `Статистика ${p.player.name} в Deadlock`;
+    return [back(), el("img", {class: "shot", src: canvas.toDataURL("image/png"), alt: text}), el("p", {class: "verdict"}, "Зажмите картинку, чтобы сохранить её."),
+      can ? el("button", {class: "act", style: "width:100%;margin-top:14px", onclick: () => navigator.share({files: [file]}).catch(e => { if (e.name !== "AbortError") toast("Не вышло, сохраните картинку вручную"); })}, "Поделиться картинкой") : null,
+      el("button", {class: "soft", onclick: () => tgLink(`https://t.me/share/url?url=${encodeURIComponent(CHANNEL)}&text=${encodeURIComponent(text)}`)}, "Отправить ссылку на канал")];
   },
   async games(p) {
     const [heroes, all] = await Promise.all([getHeroes(), getGames(p.player.id)]);
@@ -594,6 +700,119 @@ function leadChart(teams) {
     el("p", {class: "foot", style: "padding-top:10px"}, `Вверх: у союзников больше душ, вниз: у врагов. ${text}`)];
 }
 
+/* ---------- Изменения, новости, карточки ---------- */
+const signed = n => (n >= 0 ? "+" : "−") + Math.abs(n).toFixed(1).replace(".", ",");
+function rankOnly() { const f = filters(); f.lastChild.remove(); return f; }
+async function getChanges() {
+  const today = Math.floor(Date.now() / 864e5), week = today - 7;
+  const [heroes, now, old] = await Promise.all([getHeroes(), load("/v1/analytics/hero-stats", {min_unix_timestamp: week * 86400}),
+    load("/v1/analytics/hero-stats", {min_unix_timestamp: (week - 7) * 86400, max_unix_timestamp: week * 86400 - 1})]);
+  const total = l => l.reduce((n, x) => n + x.matches, 0) || 1, ta = total(now), tb = total(old), past = new Map(old.map(x => [x.hero_id, x]));
+  return now.filter(x => heroes.has(x.hero_id) && x.matches >= 300 && (past.get(x.hero_id) || {matches: 0}).matches >= 300).map(x => {
+    const o = past.get(x.hero_id), wr = 100 * x.wins / x.matches, before = 100 * o.wins / o.matches;
+    return {hero: heroes.get(x.hero_id), wr, before, diff: wr - before, pick: 1200 * x.matches / ta, pickBefore: 1200 * o.matches / tb};
+  }).sort((a, b) => b.diff - a.diff);
+}
+// Новости подгружаются отдельно, чтобы не задерживать главную
+function newsStrip() {
+  const box = el("div");
+  request(NEWS).then(data => {
+    if (!data.posts || !data.posts.length) return;
+    box.append(el("h2", {}, "Новости канала"), el("div", {class: "news"}, data.posts.slice(0, 6).map(x => {
+      const img = x.photo ? el("img", {src: x.photo, alt: "", loading: "lazy", referrerpolicy: "no-referrer"}) : null;
+      if (img) img.onerror = () => img.remove();
+      return el("button", {onclick: () => tgLink(`${CHANNEL}/${Number(x.id)}`)}, img, el("div", {}, el("div", {class: "name"}, x.text), el("div", {class: "sub", style: "padding-top:5px"}, day(Date.parse(x.date) / 1000))));
+    })));
+  }).catch(() => { /* файла новостей ещё нет */ });
+  return box;
+}
+function weekChart(games) {
+  const now = Date.now() / 1000, weeks = Array.from({length: 8}, () => []);
+  for (const g of games) { const w = Math.floor((now - g.start_time) / 604800); if (w >= 0 && w < 8) weeks[w].push(g); }
+  weeks.reverse();
+  if (weeks.filter(w => w.length).length < 2) return null;
+  return [el("h2", {style: "padding-top:14px"}, "Форма по неделям"), el("div", {class: "panel", style: "margin-bottom:16px"}, el("div", {class: "weeks"}, weeks.map((w, i) => {
+      const wr = w.length ? 100 * w.filter(g => g.win).length / w.length : null;
+      return el("div", {}, el("div", {class: "bar " + (wr === null ? "" : tone(wr))}, wr === null ? null : el("i", {style: `height:${Math.max(4, wr)}%`})), el("b", {}, wr === null ? "–" : pct(wr, 0)), w.length || "");
+    })), el("p", {class: "sub", style: "padding-bottom:8px"}, "Процент побед и число игр. Справа эта неделя."))];
+}
+async function matesView(p, who, own) {
+  const rows = (await load(`/v1/players/${who.id}/mate-stats`)).filter(x => x.matches_played >= 3 && x.mate_id && x.mate_id !== who.id).map(x => ({id: x.mate_id, n: x.matches_played, wins: x.wins, wr: 100 * x.wins / x.matches_played}));
+  const sort = p.sort === "wr" ? "wr" : "n", least = sort === "wr" ? 5 : 3, list = rows.filter(x => x.n >= least).sort((a, b) => b[sort] - a[sort] || b.n - a.n).slice(0, 20);
+  if (!rows.length) return empty("Пока нет напарников, с которыми сыграно хотя бы 3 матча.");
+  const steam = new Map((await load("/v1/players/steam", {account_ids: list.map(x => x.id).join(",")}).catch(() => [])).map(x => [x.account_id, x]));
+  return [tabs([["n", "Чаще вместе"], ["wr", "Лучше вместе"]], sort, v => set({sort: v})),
+    panel(list.map(x => { const s = steam.get(x.id) || {personaname: "Скрытый игрок"}; return el("button", {class: "row", onclick: () => go("player", {id: x.id, name: s.personaname, avatar: s.avatarfull})},
+      picture([s.avatarmedium, s.avatarfull], s.personaname), el("div", {}, el("div", {class: "name"}, s.personaname), el("div", {class: "sub"}, `вместе ${matches(x.n)}, побед ${x.wins}`)), wrBox(x.wr, 0, true)); })),
+    el("p", {class: "foot"}, `${own ? "Ваш" : "Общий"} винрейт с каждым напарником, от ${least} совместных матчей.`)];
+}
+// Картинка с чужого сервера может не разрешить рисование, тогда вместо неё будет буква
+async function drawable(list) {
+  for (const src of (list || []).filter(x => typeof x === "string" && x.startsWith("https://"))) {
+    const img = await new Promise(ok => {
+      const i = new Image(), t = setTimeout(() => ok(null), 7000); i.crossOrigin = "anonymous";
+      i.onload = () => { clearTimeout(t); ok(i); }; i.onerror = () => { clearTimeout(t); ok(null); };
+      i.src = src + (src.includes("?") ? "&" : "?") + "card=1";
+    });
+    if (img && img.width) return img;
+  }
+  return null;
+}
+const heroSources = h => { const i = h.images || {}; return [i.icon_image_small_webp, i.icon_image_small, i.icon_hero_card_webp, i.icon_hero_card]; };
+const SERIF = '"Alegreya SC", Georgia, serif', SANS = '"Sofia Sans Condensed", "Arial Narrow", sans-serif', INK = {good: "#4be3a4", mid: "#ecc06a", bad: "#ff8671"};
+async function cardBase() {
+  await Promise.race([Promise.all([`800 90px ${SERIF}`, `700 40px ${SANS}`, `400 40px ${SANS}`].map(f => document.fonts.load(f, "Ая Az 1"))), pause(4000)]).catch(() => {});
+  const c = document.createElement("canvas"); c.width = 1080; c.height = 1350;
+  const x = c.getContext("2d"), bg = x.createLinearGradient(0, 0, 0, 1350);
+  bg.addColorStop(0, "#0f5a4c"); bg.addColorStop(.55, "#08302a"); bg.addColorStop(1, "#04110f"); x.fillStyle = bg; x.fillRect(0, 0, 1080, 1350);
+  const glow = x.createRadialGradient(540, 330, 40, 540, 330, 700); glow.addColorStop(0, "rgba(54,224,182,.45)"); glow.addColorStop(1, "rgba(54,224,182,0)"); x.fillStyle = glow; x.fillRect(0, 0, 1080, 1350);
+  x.save(); x.translate(0, 540); x.scale(2.7, 2.7); for (const path of document.querySelectorAll("#city path")) { x.globalAlpha = Number(path.getAttribute("opacity") || 1) * .8; x.fillStyle = path.getAttribute("fill"); x.fill(new Path2D(path.getAttribute("d"))); } x.restore();
+  x.save(); x.shadowColor = "#36e0b6"; x.shadowBlur = 26; x.strokeStyle = "#36e0b6"; x.lineWidth = 4; round(x, 34, 34, 1012, 1282, 58); x.stroke(); x.restore();
+  round(x, 210, 1206, 660, 76, 38); x.fillStyle = "#36e0b6"; x.fill(); write(x, CHANNEL.replace("https://", ""), 540, 1257, 37, "#04110f", 700);
+  return [c, x];
+}
+function round(x, l, t, w, h, r) { x.beginPath(); x.moveTo(l + r, t); x.arcTo(l + w, t, l + w, t + h, r); x.arcTo(l + w, t + h, l, t + h, r); x.arcTo(l, t + h, l, t, r); x.arcTo(l, t, l + w, t, r); x.closePath(); }
+function write(x, text, left, top, size, color, weight = 400, align = "center", family = SANS, width = 900) {
+  x.textAlign = align; x.fillStyle = color;
+  do { x.font = `${weight} ${size}px ${family}`; } while (x.measureText(text).width > width && (size -= 2) > 20);
+  x.fillText(text, left, top);
+}
+function face(x, img, name, cx, cy, r) {
+  x.save(); x.beginPath(); x.arc(cx, cy, r, 0, 7); x.clip(); x.fillStyle = "#0f463c"; x.fillRect(cx - r, cy - r, 2 * r, 2 * r);
+  if (img) { const k = Math.max(2 * r / img.width, 2 * r / img.height); x.drawImage(img, cx - img.width * k / 2, cy - img.height * k / 2, img.width * k, img.height * k); }
+  else write(x, (name || "?")[0], cx, cy + r * .33, r, "#a6c6ba", 800, "center", SERIF);
+  x.restore();
+}
+async function playerCard(player) {
+  const [heroes, games, rank, found, ranks] = await Promise.all([getHeroes(), getGames(player.id), load(`/v1/players/${player.id}/rank`).catch(() => null),
+    load("/v1/players/steam", {account_ids: player.id}).catch(() => []), load("/v1/assets/ranks").catch(() => [])]);
+  const last = games.slice(0, 100), wins = last.filter(g => g.win).length, wr = 100 * wins / last.length, info = rankInfo(player.id, rank, games, found[0], ranks), groups = new Map();
+  for (const g of games) groups.set(g.hero_id, [...(groups.get(g.hero_id) || []), g]);
+  const top = [...groups].sort((a, b) => b[1].length - a[1].length).slice(0, 3).map(([id, l]) => ({hero: heroes.get(id), n: l.length, wr: 100 * l.filter(g => g.win).length / l.length}));
+  const [avatar, badge, ...pics] = await Promise.all([drawable(found[0] ? [found[0].avatarfull, found[0].avatarmedium] : []), drawable(info ? info.pics : []), ...top.map(t => drawable(heroSources(t.hero)))]);
+  const [c, x] = await cardBase(), color = INK[tone(wr)];
+  face(x, avatar, player.name, 540, 232, 128);
+  x.lineWidth = 12; x.strokeStyle = "rgba(255,255,255,.14)"; x.beginPath(); x.arc(540, 232, 146, 0, 7); x.stroke();
+  x.lineCap = "round"; x.strokeStyle = color; x.beginPath(); x.arc(540, 232, 146, -Math.PI / 2, -Math.PI / 2 + 2 * Math.PI * wr / 100); x.stroke();
+  write(x, player.name, 540, 468, 84, "#f4ebd6", 800, "center", SERIF);
+  if (info) { x.font = `700 50px ${SANS}`; const w = x.measureText(info.name).width, left = 540 - (w + (badge ? 116 : 0)) / 2;
+    if (badge) { const k = Math.min(100 / badge.width, 100 / badge.height); x.drawImage(badge, left + 50 - badge.width * k / 2, 545 - badge.height * k / 2, badge.width * k, badge.height * k); }
+    write(x, info.name, left + (badge ? 116 : 0), 562, 50, "#f4ebd6", 700, "left"); }
+  [["винрейт", pct(wr, 0), color], ["У / С / П", averageKda(last), "#f4ebd6"], ["душ в минуту", perMinute(last), "#f4ebd6"]].forEach(([t, v, col], i) => {
+    const l = 84 + i * 312; round(x, l, 625, 288, 158, 34); x.fillStyle = "rgba(4,17,15,.5)"; x.fill(); write(x, v, l + 144, 712, 62, col, 700, "center", SANS, 262); write(x, t, l + 144, 757, 32, "#a6c6ba"); });
+  write(x, "Любимые герои", 84, 858, 46, "#f4ebd6", 800, "left", SERIF);
+  top.forEach((t, i) => { const y = 940 + i * 92; face(x, pics[i], t.hero.name, 126, y, 40); write(x, t.hero.name, 190, y + 4, 42, "#f4ebd6", 700, "left", SANS, 420); write(x, matches(t.n), 190, y + 36, 28, "#a6c6ba", 400, "left"); write(x, pct(t.wr, 0), 996, y + 18, 54, INK[tone(t.wr)], 700, "right"); });
+  return c;
+}
+async function changesCard() {
+  const list = await getChanges(), groups = [["Выросли", list.filter(x => x.diff > 0).slice(0, 4), "good"], ["Просели", list.filter(x => x.diff < 0).slice(-4).reverse(), "bad"]];
+  const pics = await Promise.all(groups.map(g => Promise.all(g[1].map(t => drawable(heroSources(t.hero)))))), [c, x] = await cardBase();
+  write(x, "Мета недели", 540, 150, 96, "#f4ebd6", 800, "center", SERIF); write(x, "Как изменился винрейт героев за 7 дней", 540, 206, 36, "#a6c6ba");
+  groups.forEach(([title, rows, cls], g) => { const top = 292 + g * 456; write(x, title, 84, top, 52, INK[cls], 800, "left", SERIF);
+    rows.forEach((t, i) => { const y = top + 68 + i * 92; face(x, pics[g][i], t.hero.name, 126, y, 40); write(x, t.hero.name, 190, y + 4, 42, "#f4ebd6", 700, "left", SANS, 460); write(x, `сейчас ${pct(t.wr)}`, 190, y + 36, 28, "#a6c6ba", 400, "left"); write(x, signed(t.diff), 996, y + 18, 56, INK[cls], 700, "right"); }); });
+  return c;
+}
+
 /* ---------- Игрок ---------- */
 const BASE = 76561197960265728n;
 async function findPlayers(query) {
@@ -602,19 +821,19 @@ async function findPlayers(query) {
   const found = await load("/v1/players/steam-search", {search_query: query});
   return !found.length && /^\d{3,10}$/.test(query) ? load("/v1/players/steam", {account_ids: query}).catch(() => []) : found;
 }
-const people = list => panel(list.map(x => {
+const people = (list, pick) => panel(list.map(x => {
   const rank = RANKS[Math.floor((x.last_team_avg_badge || 0) / 10) - 1];
-  return el("button", {class: "row", onclick: () => go("player", {id: x.account_id, name: x.personaname, avatar: x.avatarfull})},
+  return el("button", {class: "row", onclick: () => pick ? pick(x) : go("player", {id: x.account_id, name: x.personaname, avatar: x.avatarfull})},
     picture([x.avatarmedium, x.avatarfull], x.personaname), el("div", {}, el("div", {class: "name"}, x.personaname),
       el("div", {class: "sub"}, [x.matches_played_last_30d ? `${matches(x.matches_played_last_30d)} за месяц` : "ID " + x.account_id, rank ? "уровень игр " + rank : ""].filter(Boolean).join(", "))));
 }));
-async function finder(p, hint) {
+async function finder(p, hint, pick) {
   const found = p.query ? await findPlayers(p.query) : [];
   const input = el("input", {class: "search", type: "search", enterkeyhint: "search", placeholder: "Ник в Steam", "aria-label": "Ник в Steam", autocomplete: "off"});
   input.value = p.query || "";
   return [el("form", {style: "display:grid;grid-template-columns:1fr auto;gap:8px;padding:16px 0 12px",
       onsubmit: e => { e.preventDefault(); input.blur(); set({query: input.value.trim()}); }}, input, el("button", {class: "act"}, "Найти")),
-    !p.query ? empty(hint) : found.length ? people(found.slice(0, 20)) : empty("Никого не нашли. Проверьте ник или вставьте ссылку на профиль Steam.")];
+    !p.query ? empty(hint) : found.length ? people(found.slice(0, 20), pick) : empty("Никого не нашли. Проверьте ник или вставьте ссылку на профиль Steam.")];
 }
 async function getEnemies(id, days, history) {
   const from = days ? (Math.floor(Date.now() / 864e5) - days) * 86400 : 0;
@@ -635,20 +854,23 @@ async function getGames(id) {
   return history.filter(g => heroes.has(g.hero_id)).map(g => ({...g, win: g.match_result === g.player_team})).sort((a, b) => b.start_time - a.start_time);
 }
 // Ранг: сначала официальный, потом из последнего рейтингового матча, потом средний уровень игр
-function rankView(id, rank, games, steam, ranks) {
+function rankInfo(id, rank, games, steam, ranks) {
   const shown = (games.find(g => g.ranked_display_badge > 0) || {}).ranked_display_badge;
-  const badge = (rank && rank.badge) || shown || 0, about = !badge && steam && steam.last_team_avg_badge || 0;
-  const value = badge || about, tier = Math.floor(value / 10), step = value % 10, name = RANKS[tier - 1];
-  if (!name) return el("div", {class: "sub", style: "padding-top:8px"}, "Рейтинговых матчей пока нет");
-  // Адреса значков берём из справочника, остальные два на случай, если картинка не загрузится
-  const pics = (ranks.find(x => x.tier === tier) || {}).images || {}, n = step || 1;
-  const list = [...(badge ? [pics[`subrank${n}_webp`], pics[`subrank${n}`]] : []), pics.large_webp, pics.large,
-    rank && rank.badge ? `${API}/v1/players/${id}/rank/image?format=webp` : null,
-    `https://assets.deadlock-api.com/images/ranks/rank${tier}/badge_lg_subrank${n}.webp`].filter(Boolean);
-  const img = el("img", {src: list.shift(), alt: ""});
+  const badge = (rank && rank.badge) || shown || 0, value = badge || (steam && steam.last_team_avg_badge) || 0;
+  const tier = Math.floor(value / 10), step = value % 10, name = RANKS[tier - 1], n = step || 1;
+  if (!name) return null;
+  const pics = (ranks.find(x => x.tier === tier) || {}).images || {};
+  return {exact: Boolean(badge), name: badge ? `${name} ${["", "I", "II", "III", "IV", "V", "VI"][step] || ""}`.trim() : name,
+    pics: [...(badge ? [pics[`subrank${n}_webp`], pics[`subrank${n}`]] : []), pics.large_webp, pics.large,
+      rank && rank.badge ? `${API}/v1/players/${id}/rank/image?format=webp` : null,
+      `https://assets.deadlock-api.com/images/ranks/rank${tier}/badge_lg_subrank${n}.webp`].filter(Boolean)};
+}
+function rankView(...args) {
+  const info = rankInfo(...args);
+  if (!info) return el("div", {class: "sub", style: "padding-top:8px"}, "Рейтинговых матчей пока нет");
+  const list = [...info.pics], img = el("img", {src: list.shift(), alt: ""});
   img.onerror = () => { if (list.length) img.src = list.shift(); else img.remove(); };
-  return el("div", {class: "rank"}, img, el("div", {}, badge ? `${name} ${["", "I", "II", "III", "IV", "V", "VI"][step] || ""}`.trim() : name,
-    el("span", {class: "sub"}, badge ? "ранг" : "примерно, по уровню матчей")));
+  return el("div", {class: "rank"}, img, el("div", {}, info.name, el("span", {class: "sub"}, info.exact ? "ранг" : "примерно, по уровню матчей")));
 }
 const matchRow = (g, hero, who) => el("button", {class: "row", onclick: () => go("match", {id: g.match_id, game: g, owner: who.id, name: who.name})}, heroPic(hero),
   el("div", {}, el("div", {class: "name"}, kda(g)), el("div", {class: "sub"}, `${day(g.start_time)}, ${Math.round(g.match_duration_s / 60)} мин${g.brawl_score_team0 != null ? ", Street Brawl" : ""}`)),
@@ -669,9 +891,10 @@ async function person(p, who, own) {
   if (!games.length) body = empty("Матчей не видно. Возможно, их нет в базе или игрок скрыл статистику.");
   else if (part === "matches") {
     const shown = p.count || 20;
-    body = [panel(games.slice(0, shown).map(g => matchRow(g, heroes.get(g.hero_id), player))),
+    body = [weekChart(games), panel(games.slice(0, shown).map(g => matchRow(g, heroes.get(g.hero_id), player))),
       games.length > shown ? el("button", {class: "soft", onclick: () => set({count: shown + 30})}, "Показать ещё") : null];
-  } else if (part === "enemies") {
+  } else if (part === "mates") body = await matesView(p, who, own);
+  else if (part === "enemies") {
     const span = p.span || "30", rows = await getEnemies(who.id, Number(span), games).catch(e => { console.error(e); return null; });
     const least = span === "30" ? 3 : 10, solid = rows ? rows.filter(e => e.n >= least).sort((a, b) => b.wr - a.wr || b.n - a.n) : [];
     const good = solid.filter(e => e.wr >= 50).slice(0, 7), bad = solid.filter(e => e.wr < 50).reverse().slice(0, 7);
@@ -701,7 +924,11 @@ async function person(p, who, own) {
       el("div", {class: "form", style: "padding:14px 6px 2px;justify-content:space-between", role: "img", "aria-label": "Последние матчи, новые слева"}, games.slice(0, 15).map(g => el("i", {class: g.win ? "good" : "bad"})))] : null,
     own ? null : el("button", {class: "act", style: "width:100%;margin-top:12px", onclick: () => { saveMe({account_id: who.id, personaname: name, avatarfull: who.avatar || ""}); toast("Профиль сохранён"); openTab("me"); }},
       store.get("me") ? "Сделать моим профилем" : "Это я, сохранить профиль"),
-    tabs([["heroes", "Герои"], ["matches", "Матчи"], ["enemies", "Враги"]], part, v => set({part: v})), body,
+    games.length ? el("div", {class: "pair"}, el("button", {class: "soft", onclick: () => go("card", {kind: "player", player})}, "Поделиться"),
+      own ? el("button", {class: "soft", onclick: () => go("friend", {me: player})}, "Сравнить с другом")
+        : store.get("me") ? el("button", {class: "soft", onclick: () => go("duel", {a: {id: store.get("me").account_id, name: store.get("me").personaname}, b: player})}, "Сравнить со мной")
+        : el("button", {class: "soft", onclick: () => go("friend", {me: player})}, "Сравнить с другим")) : null,
+    tabs([["heroes", "Герои"], ["matches", "Матчи"], ["enemies", "Враги"], ["mates", "Напарники"]], part, v => set({part: v})), body,
     own ? el("button", {class: "back", style: "display:block;margin:18px auto 0", onclick: () => { saveMe(null); toast("Профиль убран"); openTab("me"); }}, "Сменить профиль") : null];
 }
 // Стандартные разделы приходят служебными именами вроде #Citadel_HeroBuilds_EarlyGame
@@ -769,6 +996,10 @@ if (inTg) {
   if (tg.isVersionAtLeast("6.1")) { tg.setHeaderColor("#0a3a32"); tg.setBackgroundColor("#04110f"); }
 }
 render();
+if (cloud && !favs.heroes.length && !favs.builds.length) cloud.getItem("favs", (error, value) => {
+  if (error || !value) return;
+  try { Object.assign(favs, JSON.parse(value)); store.set("favs", favs); if (here().screen === "home") render(); } catch { /* запись повреждена */ }
+});
 if (cloud && !store.get("me")) cloud.getItem("me", (error, value) => {
   if (error || !value) return;
   try { store.set("me", JSON.parse(value)); if (["home", "me"].includes(here().screen)) render(); } catch { /* запись повреждена */ }
