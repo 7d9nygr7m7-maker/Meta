@@ -212,6 +212,7 @@ const MIN = 100;
 const SLOTS = {weapon: ["Оружие", "#f6d9ac", "#cf8738"], vitality: ["Живучесть", "#dcedb4", "#78a93f"], spirit: ["Дух", "#e3d2f8", "#9166c8"]};
 const RANKS = ["Initiate", "Seeker", "Acolyte", "Sentinel", "Mystic", "Ritualist", "Emissary", "Oracle", "Phantom", "Ascendant", "Eternus"];
 const NEWS = "https://raw.githubusercontent.com/7d9nygr7m7-maker/Meta/main/news.json";
+const SHARE = "https://deadlock-share.v7sd6jkr7m.workers.dev";      // посредник для отправки карточек в Telegram
 const REGIONS = [["Europe", "Европа"], ["NAmerica", "Сев. Америка"], ["Asia", "Азия"], ["SAmerica", "Юж. Америка"], ["Oceania", "Океания"]];
 const tg = window.Telegram && window.Telegram.WebApp, inTg = !!(tg && tg.initData);
 const $ = id => document.getElementById(id), app = $("app");
@@ -623,9 +624,17 @@ const screens = {
     const canvas = p.kind === "changes" ? await changesCard() : await playerCard(p.player), blob = await new Promise(ok => canvas.toBlob(ok, "image/png"));
     const file = new File([blob], "deadlock-news.png", {type: "image/png"}), can = Boolean(navigator.canShare && navigator.canShare({files: [file]}));
     const text = p.kind === "changes" ? "Что изменилось в мете Deadlock за неделю" : `Статистика ${p.player.name} в Deadlock`;
-    return [back(), el("img", {class: "shot", src: canvas.toDataURL("image/png"), alt: text}), el("p", {class: "verdict"}, "Зажмите картинку, чтобы сохранить её."),
-      can ? el("button", {class: "act", style: "width:100%;margin-top:14px", onclick: () => navigator.share({files: [file]}).catch(e => { if (e.name !== "AbortError") toast("Не вышло, сохраните картинку вручную"); })}, "Поделиться картинкой") : null,
-      el("button", {class: "soft", onclick: () => tgLink(`https://t.me/share/url?url=${encodeURIComponent(CHANNEL)}&text=${encodeURIComponent(text)}`)}, "Отправить ссылку на канал")];
+    const native = Boolean(SHARE && inTg && tg.isVersionAtLeast("8.0"));
+    const send = el("button", {class: "act", style: "width:100%;margin-top:14px"}, "Отправить в Telegram");
+    send.addEventListener("click", async () => {
+      send.disabled = true; send.textContent = "Готовлю…";
+      try { tg.shareMessage(await prepareCard(canvas, p.kind)); }
+      catch (e) { console.error(e); toast(e.message === "no_access" ? "Разрешите боту писать вам" : "Не вышло, попробуйте ещё раз"); }
+      send.disabled = false; send.textContent = "Отправить в Telegram";
+    });
+    return [back(), el("img", {class: "shot", src: canvas.toDataURL("image/png"), alt: text}), native ? send : el("p", {class: "verdict"}, "Зажмите картинку, чтобы сохранить её."),
+      can ? el("button", {class: native ? "soft" : "act", style: "width:100%;margin-top:14px", onclick: () => navigator.share({files: [file]}).catch(e => { if (e.name !== "AbortError") toast("Не вышло, сохраните картинку вручную"); })}, native ? "Сохранить или другое приложение" : "Поделиться картинкой") : null,
+      native ? null : el("button", {class: "soft", onclick: () => tgLink(`https://t.me/share/url?url=${encodeURIComponent(CHANNEL)}&text=${encodeURIComponent(text)}`)}, "Отправить ссылку на канал")];
   },
   async games(p) {
     const [heroes, all] = await Promise.all([getHeroes(), getGames(p.player.id)]);
@@ -757,6 +766,17 @@ async function drawable(list) {
     if (img && img.width) return img;
   }
   return null;
+}
+// Посредник загружает картинку и возвращает номер готового сообщения с кнопкой на канал
+async function prepareCard(canvas, kind, again) {
+  const body = new FormData();
+  body.append("initData", tg.initData); body.append("kind", kind);
+  body.append("photo", await new Promise(ok => canvas.toBlob(ok, "image/jpeg", .92)), "card.jpg");
+  const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 30000);
+  const data = await fetch(SHARE, {method: "POST", body, signal: stop.signal}).then(r => r.json()).finally(() => clearTimeout(timer));
+  if (data.id) return data.id;
+  if (data.error === "no_access" && !again && await new Promise(ok => tg.requestWriteAccess(ok))) return prepareCard(canvas, kind, true);
+  throw new Error(data.error || "unknown");
 }
 const heroSources = h => { const i = h.images || {}; return [i.icon_image_small_webp, i.icon_image_small, i.icon_hero_card_webp, i.icon_hero_card]; };
 const SERIF = '"Alegreya SC", Georgia, serif', SANS = '"Sofia Sans Condensed", "Arial Narrow", sans-serif', INK = {good: "#4be3a4", mid: "#ecc06a", bad: "#ff8671"};
