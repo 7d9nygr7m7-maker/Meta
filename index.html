@@ -163,10 +163,15 @@ h2{font-size:25px;padding:30px 0 12px}
 .score .num{font-size:46px;line-height:1}
 .versus{display:flex;height:12px;gap:3px;margin-top:14px}
 .versus i{border-radius:99px;min-width:8px}
-.lead{display:flex;height:120px;gap:3px;padding:12px 0}
-.lead span{flex:1;position:relative;min-width:2px}
-.lead span::before{content:"";position:absolute;left:-3px;right:0;top:50%;height:1px;background:var(--line)}
-.lead i{position:absolute;left:0;right:0;border-radius:4px;background:currentColor}
+.flow{display:block;width:100%;touch-action:pan-y;user-select:none;-webkit-user-select:none;cursor:pointer}
+.flow text{fill:var(--dim);font-size:10.5px}
+.flow .letter{fill:var(--cream);font-size:8px;font-weight:700;text-anchor:middle}
+.moment{min-height:50px;padding:8px 2px 10px;color:var(--dim);font-size:15px}
+.moment b{color:var(--cream)}
+.nick{padding:0;text-align:left;text-decoration:underline;text-decoration-color:rgb(54 224 182/.55);text-decoration-thickness:1.5px;text-underline-offset:3px}
+.deaths{display:flex;flex-wrap:wrap;gap:6px;padding:5px 0 14px}
+.deaths span{display:inline-flex;align-items:center;gap:5px;padding:3px 10px 3px 3px;border-radius:99px;background:rgb(255 134 113/.14);font-size:15px}
+.deaths .pic{width:26px;height:26px;font-size:13px}
 details+details{border-top:1px solid var(--line)}
 summary{list-style:none;cursor:pointer;display:grid;grid-template-columns:auto 1fr auto 12px;gap:0 12px;align-items:center;min-height:70px;padding:7px 0;-webkit-tap-highlight-color:transparent}
 summary::-webkit-details-marker{display:none}
@@ -603,27 +608,22 @@ const screens = {
     return [back(), el("h1", {}, "С кем сравнить?"), await finder(p, "Введите ник друга в Steam или ссылку на его профиль.", x => go("duel", {a: p.me, b: {id: x.account_id, name: x.personaname}})), footer()];
   },
   async duel(p) {
-    const [heroes, steam, ga, gb] = await Promise.all([getHeroes(), load("/v1/players/steam", {account_ids: `${p.a.id},${p.b.id}`}).catch(() => []), getGames(p.a.id), getGames(p.b.id)]);
-    if (!ga.length || !gb.length) return [back(), empty(`Нечего сравнить: у игрока ${ga.length ? p.b.name : p.a.name} нет матчей в базе.`)];
-    const a = ga.slice(0, 100), b = gb.slice(0, 100), mean = (l, k) => l.reduce((n, g) => n + g[k], 0) / l.length, wr = l => 100 * l.filter(g => g.win).length / l.length;
-    const rate = l => mean(l, "net_worth") / Math.max(1, mean(l, "match_duration_s") / 60), one = n => n.toFixed(1).replace(".", ",");
-    const line = (title, x, y, show, less) => { const lead = Math.sign(x - y) * (less ? -1 : 1);
-      return el("div", {class: "duel"}, el("div", {class: "name " + (lead > 0 ? "win" : "")}, show(x)), el("div", {class: "sub"}, title), el("div", {class: "name " + (lead < 0 ? "win" : "")}, show(y))); };
-    const face = x => { const s = steam.find(y => y.account_id === x.id); const pic = picture([s && s.avatarfull], x.name); pic.style.cssText = "width:84px;height:84px;margin:0 auto 8px"; return el("div", {}, pic, el("div", {class: "name"}, x.name)); };
-    const by = l => { const m = new Map(); for (const g of l) m.set(g.hero_id, [...(m.get(g.hero_id) || []), g]); return m; }, ha = by(ga), hb = by(gb);
-    const shared = [...ha].filter(([id, l]) => l.length >= 3 && (hb.get(id) || []).length >= 3).map(([id, l]) => ({hero: heroes.get(id), x: l, y: hb.get(id)})).sort((m, n) => Math.min(n.x.length, n.y.length) - Math.min(m.x.length, m.y.length)).slice(0, 10);
-    return [back(), el("div", {class: "frame", style: "margin-top:14px"}, el("div", {class: "duel"}, face(p.a), el("div", {class: "num", style: "font-size:26px;color:var(--gold)"}, "VS"), face(p.b))),
-      el("h2", {}, "Последние матчи"), panel(line("винрейт", wr(a), wr(b), n => pct(n, 0)), line("убийства", mean(a, "player_kills"), mean(b, "player_kills"), one), line("смерти", mean(a, "player_deaths"), mean(b, "player_deaths"), one, true),
-        line("помощь", mean(a, "player_assists"), mean(b, "player_assists"), one), line("душ в минуту", rate(a), rate(b), num), line("матчей в базе", ga.length, gb.length, num)),
+    const d = await duelData(p);
+    if (d.missing) return [back(), empty(`Нечего сравнить: у игрока ${d.missing} нет матчей в базе.`)];
+    const win = (x, n) => "name " + (x.lead === n ? "win" : "");
+    const face = x => { const pic = picture(x.pics, x.name); pic.style.cssText = "width:84px;height:84px;margin:0 auto 8px"; return el("button", {style: "padding:0;min-width:0", onclick: () => go("player", {id: x.id, name: x.name, avatar: x.pics[0]})}, pic, el("span", {class: "name nick"}, x.name)); };
+    return [back(), el("div", {class: "frame", style: "margin-top:14px"}, el("div", {class: "duel"}, face(d.a), el("div", {class: "num", style: "font-size:26px;color:var(--gold)"}, "VS"), face(d.b))),
+      el("button", {class: "soft", onclick: () => go("card", {kind: "duel", duel: {a: p.a, b: p.b}})}, "Поделиться сравнением"),
+      el("h2", {}, "Последние матчи"), panel(d.lines.map(x => el("div", {class: "duel"}, el("div", {class: win(x, 1)}, x.x), el("div", {class: "sub"}, x.title), el("div", {class: win(x, -1)}, x.y)))),
       el("p", {class: "foot", style: "padding-top:10px"}, "Средние за последние 100 матчей каждого. Зелёным отмечен тот, у кого лучше."),
-      shared.length ? [el("h2", {}, "Общие герои"), panel(shared.map(h => { const l = wr(h.x), m = wr(h.y); return el("div", {class: "duel"},
-        el("div", {}, el("div", {class: "name " + (l > m ? "win" : "")}, pct(l, 0)), el("div", {class: "sub"}, matches(h.x.length))), el("div", {style: "display:grid;justify-items:center;width:96px"}, heroPic(h.hero), el("div", {class: "sub"}, h.hero.name)),
-        el("div", {}, el("div", {class: "name " + (m > l ? "win" : "")}, pct(m, 0)), el("div", {class: "sub"}, matches(h.y.length)))); }))] : null, footer()];
+      d.shared.length ? [el("h2", {}, "Общие герои"), panel(d.shared.map(h => el("div", {class: "duel"},
+        el("div", {}, el("div", {class: win(h, 1)}, pct(h.wa, 0)), el("div", {class: "sub"}, matches(h.na))), el("div", {style: "display:grid;justify-items:center;width:96px"}, heroPic(h.hero), el("div", {class: "sub"}, h.hero.name)),
+        el("div", {}, el("div", {class: win(h, -1)}, pct(h.wb, 0)), el("div", {class: "sub"}, matches(h.nb))))))] : null, footer()];
   },
   async card(p) {
-    const canvas = p.kind === "changes" ? await changesCard() : await playerCard(p.player), blob = await new Promise(ok => canvas.toBlob(ok, "image/png"));
+    const canvas = await ({changes: changesCard, match: () => matchCard(p.match), duel: () => duelCard(p.duel), player: () => playerCard(p.player)})[p.kind](), blob = await new Promise(ok => canvas.toBlob(ok, "image/png"));
     const file = new File([blob], "deadlock-news.png", {type: "image/png"}), can = Boolean(navigator.canShare && navigator.canShare({files: [file]}));
-    const text = p.kind === "changes" ? "Что изменилось в мете Deadlock за неделю" : `Статистика ${p.player.name} в Deadlock`;
+    const text = ({changes: () => "Что изменилось в мете Deadlock за неделю", match: () => `Матч ${p.match.name} в Deadlock`, duel: () => `${p.duel.a.name} против ${p.duel.b.name} в Deadlock`, player: () => `Статистика ${p.player.name} в Deadlock`})[p.kind]();
     const native = Boolean(SHARE && inTg && tg.isVersionAtLeast("8.0"));
     const send = el("button", {class: "act", style: "width:100%;margin-top:14px"}, "Отправить в Telegram");
     send.addEventListener("click", async () => {
@@ -648,31 +648,25 @@ const screens = {
       el("button", {class: "soft", onclick: () => go("hero", {id: h.id})}, "Мета и билды: " + h.name), footer()];
   },
   async match(p) {
-    const [heroes, all, meta] = await Promise.all([getHeroes(), getAssets(), load(`/v1/matches/${p.id}/metadata`).catch(() => null)]);
-    const info = meta && (meta.match_info || meta), g = p.game, hero = id => heroes.get(id) || {name: "Герой " + id};
+    const d = await matchData(p), g = p.game, {hero, all, list, self, ours, teams} = d;
     const when = `${day(g.start_time)}, ${Math.round(g.match_duration_s / 60)} мин`;
     const title = el("h1", {class: g.win ? "good" : "bad", style: "padding:0"}, g.win ? "Победа" : "Поражение");
-    if (!info || !(info.players || []).length) return [back(), el("div", {class: "frame", style: "margin-top:14px"}, title, el("div", {class: "sub", style: "padding-top:6px"}, when)),
+    if (!list) return [back(), el("div", {class: "frame", style: "margin-top:14px"}, title, el("div", {class: "sub", style: "padding-top:6px"}, when)),
       el("dl", {class: "facts"}, fact("Герой", hero(g.hero_id).name), fact("У / С / П", kda(g)), fact("Души", souls(g.net_worth))),
       el("div", {class: "note"}, "Состав и предметы этого матча пока недоступны. Попробуйте позже: свежие матчи появляются в базе не сразу.",
         el("button", {class: "act", onclick: () => render()}, "Проверить снова"))];
-    const list = info.players.map(x => { const last = (x.stats || []).at(-1) || {}; return {...x, team: side(x.team), k: x.kills || 0, d: x.deaths || 0, a: x.assists || 0,
-      worth: x.net_worth || last.net_worth || 0, damage: last.player_damage || 0, heal: last.player_healing || 0, boss: last.boss_damage || 0}; });
-    const self = list.find(x => x.account_id && x.account_id === p.owner) || list.find(x => x.hero_id === g.hero_id && x.team === g.player_team);
-    const ours = self ? self.team : g.player_team, teams = [list.filter(x => x.team === ours), list.filter(x => x.team !== ours)];
-    const ids = list.map(x => x.account_id).filter(Boolean);
-    const names = new Map((ids.length ? await load("/v1/players/steam", {account_ids: ids.join(",")}).catch(() => []) : []).map(x => [x.account_id, x]));
     const sum = (t, k) => t.reduce((n, x) => n + x[k], 0), worth = teams.map(t => sum(t, "worth"));
     const best = k => list.reduce((a, b) => b[k] > a[k] ? b : a);
     const card = x => {
-      const who = names.get(x.account_id), name = x === self && p.name ? p.name : who ? who.personaname : "Скрытый игрок";
+      const open = e => { e.preventDefault(); e.stopPropagation(); go("player", {id: x.account_id, name: x.name, avatar: x.avatar}); };
+      const died = (x.death_details || []).map(v => ({t: v.game_time_s, by: list.find(y => y.player_slot === v.killer_player_slot)})).sort((m, n) => m.t - n.t);
       const loot = (x.items || []).filter(i => !i.sold_time_s).map(i => all.get(i.item_id)).filter(i => i && i.type === "upgrade");
       return el("details", {class: x === self ? "mine" : "", open: x === self ? "" : null},
-        el("summary", {}, heroPic(hero(x.hero_id)), el("div", {}, el("div", {class: "name"}, name), el("div", {class: "sub"}, hero(x.hero_id).name)),
+        el("summary", {}, heroPic(hero(x.hero_id)), el("div", {}, x.account_id ? el("button", {class: "name nick", onclick: open}, x.name) : el("div", {class: "name"}, x.name), el("div", {class: "sub"}, hero(x.hero_id).name)),
           el("div", {class: "right"}, el("div", {class: "name"}, `${x.k} / ${x.d} / ${x.a}`), el("div", {class: "sub"}, souls(x.worth) + " душ"))),
         el("dl", {class: "stats"}, [["Урон героям", x.damage], ["Урон строениям", x.boss], ["Лечение", x.heal], ["Добито", x.last_hits || 0]].map(([a, b]) => el("div", {}, el("dt", {}, a), el("dd", {}, num(b))))),
         loot.length ? el("div", {class: "loot"}, loot.map(i => { const c = itemPic(i); c.title = i.name; c.setAttribute("role", "img"); c.setAttribute("aria-label", i.name); return c; })) : null,
-        x.account_id && x !== self ? el("button", {class: "soft", style: "margin:0 0 14px", onclick: () => go("player", {id: x.account_id, name, avatar: who && who.avatarfull})}, "Статистика игрока") : null);
+        died.length ? [el("div", {class: "sub"}, "Когда погибал и от кого"), el("div", {class: "deaths"}, died.map(v => el("span", {title: v.by ? hero(v.by.hero_id).name : "Не от игрока"}, v.by ? heroPic(hero(v.by.hero_id)) : null, clock(v.t))))] : null);
     };
     const top = [["damage", "Больше всех урона"], ["worth", "Больше всех душ"], ["heal", "Больше всех лечил"]].filter(([k]) => best(k)[k] > 0);
     return [back(), el("div", {class: "frame", style: "margin-top:14px;text-align:center"}, title, el("div", {class: "sub", style: "padding-top:6px"}, when),
@@ -680,10 +674,11 @@ const screens = {
           el("div", {class: "sub"}, "убийства"), el("div", {}, el("div", {class: "num bad"}, String(sum(teams[1], "k"))), el("div", {class: "sub"}, "Враги"))),
         el("div", {class: "versus"}, el("i", {class: "good", style: `flex:${worth[0] || 1};background:currentColor`}), el("i", {class: "bad", style: `flex:${worth[1] || 1};background:currentColor`})),
         el("div", {class: "sub", style: "display:flex;justify-content:space-between;padding-top:6px"}, el("span", {}, souls(worth[0]) + " душ"), el("span", {}, souls(worth[1]) + " душ"))),
-      leadChart(teams),
+      el("button", {class: "soft", onclick: () => go("card", {kind: "match", match: p})}, "Поделиться матчем"),
+      flowChart(d),
       top.length ? [el("h2", {}, "Лучшие в матче"), panel(top.map(([k, text]) => { const x = best(k); return el("div", {class: "row"}, heroPic(hero(x.hero_id)),
         el("div", {}, el("div", {class: "name"}, hero(x.hero_id).name), el("div", {class: "sub"}, `${text}, ${x.team === ours ? "союзник" : "враг"}`)), el("div", {class: "name"}, k === "worth" ? souls(x[k]) : num(x[k]))); }))] : null,
-      teams.map((t, i) => [el("h2", {}, i ? "Враги" : "Союзники"), el("p", {class: "sub", style: "padding:0 4px 10px"}, `Команда ${TEAMS[i ? 1 - ours : ours]}. Нажмите на игрока, чтобы увидеть предметы и урон.`),
+      teams.map((t, i) => [el("h2", {}, i ? "Враги" : "Союзники"), el("p", {class: "sub", style: "padding:0 4px 10px"}, `Команда ${TEAMS[i ? 1 - ours : ours]}. Ник открывает профиль, стрелка: предметы, урон и смерти.`),
         panel([...t].sort((a, b) => b.worth - a.worth).map(card))]),
       el("p", {class: "foot"}, "ID матча: " + p.id), footer()];
   }
@@ -694,19 +689,69 @@ const day = t => new Date(t * 1000).toLocaleDateString("ru-RU", {day: "numeric",
 const souls = n => n >= 1000 ? (n / 1000).toFixed(1).replace(".", ",") + " тыс." : String(n || 0);
 const kda = g => `${g.player_kills} / ${g.player_deaths} / ${g.player_assists}`;
 const fact = (a, b) => el("div", {}, el("dt", {}, a), el("dd", {}, b));
-function leadChart(teams) {
-  const times = [...new Set(teams.flat().flatMap(x => (x.stats || []).map(s => s.time_stamp_s)))].sort((a, b) => a - b);
-  if (times.length < 4) return null;
-  const at = (x, t) => { let v = 0; for (const s of x.stats || []) if (s.time_stamp_s <= t) v = s.net_worth || 0; return v; };
-  const total = (team, t) => team.reduce((n, x) => n + at(x, t), 0), step = Math.ceil(times.length / 40);
-  const points = times.filter((t, i) => i % step === 0 || i === times.length - 1).map(t => ({t, v: total(teams[0], t) - total(teams[1], t)}));
-  const most = Math.max(1, ...points.map(p => Math.abs(p.v))), high = points.reduce((a, b) => b.v > a.v ? b : a), low = points.reduce((a, b) => b.v < a.v ? b : a);
-  const text = [high.v > 0 ? `Самый большой отрыв: ${souls(high.v)} душ на ${Math.round(high.t / 60)}-й минуте.` : "", low.v < 0 ? `Самое большое отставание: ${souls(-low.v)} душ на ${Math.round(low.t / 60)}-й минуте.` : ""].join(" ").trim();
-  return [el("h2", {}, "Ход матча"), el("div", {class: "panel"}, el("div", {class: "lead", role: "img", "aria-label": text}, points.map(p => {
-      const h = Math.max(1.5, 50 * Math.abs(p.v) / most);
-      return el("span", {class: p.v >= 0 ? "good" : "bad"}, el("i", {style: `height:${h}%;${p.v >= 0 ? "bottom" : "top"}:50%`}));
-    })), el("div", {class: "sub", style: "display:flex;justify-content:space-between;padding-bottom:8px"}, el("span", {}, "0 мин"), el("span", {}, Math.round(times.at(-1) / 60) + " мин"))),
-    el("p", {class: "foot", style: "padding-top:10px"}, `Вверх: у союзников больше душ, вниз: у врагов. ${text}`)];
+const clock = t => `${String(Math.floor(t / 60)).padStart(2, "0")}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
+async function matchData(p) {
+  const [heroes, all, meta] = await Promise.all([getHeroes(), getAssets(), load(`/v1/matches/${p.id}/metadata`).catch(() => null)]);
+  const info = meta && (meta.match_info || meta), g = p.game, hero = id => heroes.get(id) || {name: "Герой " + id};
+  if (!info || !(info.players || []).length) return {hero, all};
+  const list = info.players.map(x => { const last = (x.stats || []).at(-1) || {}; return {...x, team: side(x.team), k: x.kills || 0, d: x.deaths || 0, a: x.assists || 0,
+    worth: x.net_worth || last.net_worth || 0, damage: last.player_damage || 0, heal: last.player_healing || 0, boss: last.boss_damage || 0}; });
+  const self = list.find(x => x.account_id && x.account_id === p.owner) || list.find(x => x.hero_id === g.hero_id && x.team === g.player_team);
+  const ours = self ? self.team : g.player_team, ids = list.map(x => x.account_id).filter(Boolean);
+  const names = new Map((ids.length ? await load("/v1/players/steam", {account_ids: ids.join(",")}).catch(() => []) : []).map(x => [x.account_id, x]));
+  for (const x of list) { const who = names.get(x.account_id); x.name = x === self && p.name ? p.name : who ? who.personaname : "Скрытый игрок"; x.avatar = who && who.avatarfull; }
+  return {hero, all, list, self, ours, duration: info.duration_s || g.match_duration_s, teams: [list.filter(x => x.team === ours), list.filter(x => x.team !== ours)]};
+}
+// Общая разметка графика для экрана и для картинки: сверху смерти союзников, снизу врагов, между ними перевес
+function flowLayout(d, W, left, right, size, height) {
+  const every = d.teams.flat(), times = [...new Set(every.flatMap(x => (x.stats || []).map(v => v.time_stamp_s)))].filter(t => t > 0).sort((a, b) => a - b);
+  if (times.length < 3) return null;
+  const at = (x, t) => { let v = 0; for (const o of x.stats || []) if (o.time_stamp_s <= t) v = o.net_worth || 0; return v; };
+  const total = (team, t) => team.reduce((n, x) => n + at(x, t), 0);
+  const points = [{t: 0, v: 0}, ...times.map(t => ({t, v: total(d.teams[0], t) - total(d.teams[1], t)}))];
+  const end = Math.max(d.duration || 0, times.at(-1)), inner = W - left - right, bins = Math.floor(inner / size);
+  const stacks = d.teams.map(team => { const out = Array.from({length: bins}, () => []);
+    for (const x of team) for (const v of x.death_details || []) out[Math.min(bins - 1, Math.floor(v.game_time_s / end * bins))].push({t: v.game_time_s, who: x, by: every.find(y => y.player_slot === v.killer_player_slot)});
+    out.forEach(l => l.sort((a, b) => a.t - b.t)); return out; });
+  const band = stacks.map(l => Math.max(0, ...l.map(x => x.length)) * size + (l.some(x => x.length) ? 6 : 0));
+  const top = Math.max(...points.map(p => p.v)), low = Math.min(...points.map(p => p.v)), step = [1, 2, 5, 10, 20, 50, 100].map(n => n * 1000).find(n => (top - low) / n <= 4) || 200000;
+  const hi = Math.max(step, Math.ceil(top / step) * step), lo = Math.min(-step, Math.floor(low / step) * step), pad = size / 2;
+  const x = t => left + t / end * inner, y = v => band[0] + pad + (hi - v) / (hi - lo) * height, bottom = band[0] + pad + height, H = bottom + pad + band[1] + 18;
+  const ticks = []; for (let v = lo; v <= hi; v += step) ticks.push(v);
+  const minutes = []; for (let t = 300 * Math.ceil(end / 2400); t < end - 40; t += 300 * Math.ceil(end / 2400)) minutes.push(t);
+  const icons = stacks.flatMap((l, side) => l.flatMap((col, i) => col.map((v, n) => ({...v, bin: i, x: left + (i + .5) * inner / bins, y: side ? H - 18 - (n + .5) * size : (n + .5) * size}))));
+  return {W, H, points, ticks, minutes, icons, stacks, bins, end, inner, left, x, y, top: band[0] + pad, bottom, lead: t => points.filter(p => p.t <= t).at(-1).v};
+}
+const shortNum = v => (v < 0 ? "−" : "") + (Math.abs(v) >= 1000 ? Math.abs(v) / 1000 + "k" : Math.abs(v));
+function flowChart(d) {
+  const f = flowLayout(d, 360, 31, 4, 15.2, 165);
+  if (!f) return null;
+  const NS = "http://www.w3.org/2000/svg", make = (tag, props = {}, ...kids) => { const n = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(props)) n.setAttribute(k, v); n.append(...kids); return n; };
+  const zero = f.y(0), line = f.points.map((p, i) => `${i ? "L" : "M"}${f.x(p.t).toFixed(1)} ${f.y(p.v).toFixed(1)}`).join(""), area = `${line}L${f.x(f.points.at(-1).t).toFixed(1)} ${zero}L${f.x(0)} ${zero}Z`;
+  const root = make("svg", {viewBox: `0 0 ${f.W} ${f.H.toFixed(1)}`, class: "flow", role: "img", "aria-label": "Перевес по душам и время смертей по ходу матча"});
+  root.append(make("defs", {}, make("clipPath", {id: "above"}, make("rect", {x: 0, y: 0, width: f.W, height: zero})), make("clipPath", {id: "below"}, make("rect", {x: 0, y: zero, width: f.W, height: f.H - zero}))));
+  for (const v of f.ticks) root.append(make("line", {x1: f.left, x2: f.W - 4, y1: f.y(v), y2: f.y(v), stroke: "#fff", "stroke-opacity": v ? .08 : .28}), make("text", {x: f.left - 5, y: f.y(v) + 3.5, "text-anchor": "end"}, shortNum(v)));
+  for (const t of f.minutes) root.append(make("line", {x1: f.x(t), x2: f.x(t), y1: 0, y2: f.H - 16, stroke: "#fff", "stroke-opacity": .08}), make("text", {x: f.x(t), y: f.H - 4, "text-anchor": "middle"}, clock(t)));
+  const cursor = make("rect", {y: 0, width: f.inner / f.bins, height: f.H - 16, rx: 5, fill: "#fff", "fill-opacity": .11, visibility: "hidden"}); root.append(cursor);
+  for (const [clip, color] of [["above", INK.good], ["below", INK.bad]]) root.append(make("g", {"clip-path": `url(#${clip})`}, make("path", {d: area, fill: color, "fill-opacity": .3}), make("path", {d: line, fill: "none", stroke: color, "stroke-width": 3.2, "stroke-linejoin": "round", "stroke-linecap": "round"})));
+  for (const i of f.icons) {
+    const h = d.hero(i.who.hero_id), src = heroSources(h).find(Boolean), own = i.who === d.self, dot = make("circle", {cx: i.x, cy: i.y, r: 7.2, fill: "#0f463c", stroke: own ? "#36e0b6" : "none", "stroke-width": 1.5}), letter = () => make("text", {x: i.x, y: i.y + 3, class: "letter"}, h.name[0]);
+    root.append(dot);
+    if (!src) { root.append(letter()); continue; }
+    const img = make("image", {href: src, x: i.x - 7.2, y: i.y - 7.2, width: 14.4, height: 14.4}); img.addEventListener("error", () => img.replaceWith(letter())); root.append(img);
+  }
+  const high = f.points.reduce((a, b) => b.v > a.v ? b : a), low = f.points.reduce((a, b) => b.v < a.v ? b : a);
+  const note = el("div", {class: "moment", "aria-live": "polite"}, [high.v > 0 ? `Самый большой отрыв: ${souls(high.v)} душ на ${Math.round(high.t / 60)}-й минуте. ` : "", low.v < 0 ? `Самое большое отставание: ${souls(-low.v)} душ на ${Math.round(low.t / 60)}-й минуте. ` : ""], "Коснитесь графика, чтобы увидеть, кто погиб.");
+  const pick = e => {
+    const box = root.getBoundingClientRect(), i = Math.max(0, Math.min(f.bins - 1, Math.floor(((e.clientX - box.left) / box.width * f.W - f.left) / f.inner * f.bins)));
+    const from = i / f.bins * f.end, to = (i + 1) / f.bins * f.end, v = f.lead(to), fell = [...f.stacks[0][i], ...f.stacks[1][i]].sort((a, b) => a.t - b.t);
+    cursor.setAttribute("x", f.left + i * f.inner / f.bins); cursor.setAttribute("visibility", "visible");
+    note.replaceChildren(el("b", {}, `${clock(from)}–${clock(to)}`), v ? `, у ${v > 0 ? "союзников" : "врагов"} больше на ${souls(Math.abs(v))} душ. ` : ", души поровну. ",
+      ...(fell.length ? fell.flatMap((x, n) => [n ? "; " : "", el("b", {class: x.who.team === d.ours ? "bad" : "good", style: "color:currentColor"}, el("span", {class: x.who.team === d.ours ? "bad" : "good"}, d.hero(x.who.hero_id).name)), ` ${clock(x.t)}` + (x.by ? `, убил ${d.hero(x.by.hero_id).name}` : "")]) : ["Никто не погиб."]));
+  };
+  root.addEventListener("pointerdown", pick); root.addEventListener("pointermove", e => { if (e.buttons || e.pointerType === "mouse") pick(e); });
+  return [el("h2", {}, "Ход матча"), el("div", {class: "panel", style: "padding:12px 8px 0"}, el("div", {class: "sub", style: "padding:0 4px 6px"}, "Погибли союзники"), root, el("div", {class: "sub", style: "padding:4px 4px 0"}, "Погибли враги"), note),
+    el("p", {class: "foot", style: "padding-top:10px"}, d.self ? `Линия: на сколько душ впереди союзники. Обведены смерти игрока ${d.self.name}.` : "Линия: на сколько душ впереди союзники.")];
 }
 
 /* ---------- Изменения, новости, карточки ---------- */
@@ -822,6 +867,50 @@ async function playerCard(player) {
     const l = 84 + i * 312; round(x, l, 625, 288, 158, 34); x.fillStyle = "rgba(4,17,15,.5)"; x.fill(); write(x, v, l + 144, 712, 62, col, 700, "center", SANS, 262); write(x, t, l + 144, 757, 32, "#a6c6ba"); });
   write(x, "Любимые герои", 84, 858, 46, "#f4ebd6", 800, "left", SERIF);
   top.forEach((t, i) => { const y = 940 + i * 92; face(x, pics[i], t.hero.name, 126, y, 40); write(x, t.hero.name, 190, y + 4, 42, "#f4ebd6", 700, "left", SANS, 420); write(x, matches(t.n), 190, y + 36, 28, "#a6c6ba", 400, "left"); write(x, pct(t.wr, 0), 996, y + 18, 54, INK[tone(t.wr)], 700, "right"); });
+  return c;
+}
+async function duelData(p) {
+  const [heroes, steam, ga, gb] = await Promise.all([getHeroes(), load("/v1/players/steam", {account_ids: `${p.a.id},${p.b.id}`}).catch(() => []), getGames(p.a.id), getGames(p.b.id)]);
+  if (!ga.length || !gb.length) return {missing: ga.length ? p.b.name : p.a.name};
+  const a = ga.slice(0, 100), b = gb.slice(0, 100), mean = (l, k) => l.reduce((n, g) => n + g[k], 0) / l.length, wr = l => 100 * l.filter(g => g.win).length / l.length;
+  const rate = l => mean(l, "net_worth") / Math.max(1, mean(l, "match_duration_s") / 60), one = n => n.toFixed(1).replace(".", ",");
+  const line = (title, x, y, show, less) => ({title, x: show(x), y: show(y), lead: show(x) === show(y) ? 0 : Math.sign(x - y) * (less ? -1 : 1)});
+  const face = x => { const o = steam.find(y => y.account_id === x.id) || {}; return {...x, pics: [o.avatarfull, o.avatarmedium].filter(Boolean)}; };
+  const by = l => { const m = new Map(); for (const g of l) m.set(g.hero_id, [...(m.get(g.hero_id) || []), g]); return m; }, ha = by(ga), hb = by(gb);
+  const shared = [...ha].filter(([id, l]) => l.length >= 3 && (hb.get(id) || []).length >= 3).map(([id, l]) => { const o = hb.get(id), wa = wr(l), wb = wr(o); return {hero: heroes.get(id), na: l.length, nb: o.length, wa, wb, lead: Math.sign(Math.round(wa) - Math.round(wb))}; })
+    .sort((m, n) => Math.min(n.na, n.nb) - Math.min(m.na, m.nb)).slice(0, 10);
+  return {a: face(p.a), b: face(p.b), shared, lines: [line("винрейт", wr(a), wr(b), n => pct(n, 0)), line("убийства", mean(a, "player_kills"), mean(b, "player_kills"), one), line("смерти", mean(a, "player_deaths"), mean(b, "player_deaths"), one, true),
+    line("помощь", mean(a, "player_assists"), mean(b, "player_assists"), one), line("душ в минуту", rate(a), rate(b), num), line("матчей в базе", ga.length, gb.length, num)]};
+}
+async function duelCard(p) {
+  const d = await duelData(p); if (d.missing) throw new Error("Нет матчей для сравнения");
+  const shared = d.shared.slice(0, 3), [fa, fb, ...pics] = await Promise.all([drawable(d.a.pics), drawable(d.b.pics), ...shared.map(h => drawable(heroSources(h.hero)))]), [c, x] = await cardBase();
+  for (const [who, img, cx] of [[d.a, fa, 290], [d.b, fb, 790]]) { face(x, img, who.name, cx, 210, 112); x.lineWidth = 7; x.strokeStyle = "#36e0b6"; x.beginPath(); x.arc(cx, 210, 119, 0, 7); x.stroke(); write(x, who.name, cx, 400, 58, "#f4ebd6", 800, "center", SERIF, 400); }
+  write(x, "VS", 540, 236, 84, INK.mid, 800, "center", SERIF);
+  const pair = (l, title, r, lead, y) => { write(x, l, 290, y, 50, lead > 0 ? INK.good : "#f4ebd6", 700); write(x, title, 540, y - 4, 34, "#a6c6ba"); write(x, r, 790, y, 50, lead < 0 ? INK.good : "#f4ebd6", 700); };
+  round(x, 84, 440, 912, 6 * 74 + 26, 40); x.fillStyle = "rgba(4,17,15,.5)"; x.fill();
+  d.lines.forEach((l, i) => pair(l.x, l.title, l.y, l.lead, 504 + i * 74));
+  if (shared.length) { write(x, "Общие герои", 540, 975, 44, "#f4ebd6", 800, "center", SERIF); shared.forEach((h, i) => { const y = 1024 + i * 64; face(x, pics[i], h.hero.name, 540, y, 28); write(x, pct(h.wa, 0), 290, y + 16, 46, h.lead > 0 ? INK.good : "#f4ebd6", 700); write(x, pct(h.wb, 0), 790, y + 16, 46, h.lead < 0 ? INK.good : "#f4ebd6", 700); }); }
+  return c;
+}
+async function matchCard(p) {
+  const d = await matchData(p), g = p.game; if (!d.list) throw new Error("Матча ещё нет в базе");
+  const pics = new Map(await Promise.all(d.list.map(async v => [v, await drawable(heroSources(d.hero(v.hero_id)))]))), [c, x] = await cardBase(), kills = t => String(t.reduce((n, v) => n + v.k, 0));
+  write(x, g.win ? "Победа" : "Поражение", 540, 138, 84, g.win ? INK.good : INK.bad, 800, "center", SERIF, 520); write(x, `${day(g.start_time)}, ${Math.round(g.match_duration_s / 60)} мин`, 540, 184, 32, "#a6c6ba");
+  write(x, kills(d.teams[0]), 175, 150, 96, INK.good, 700); write(x, kills(d.teams[1]), 905, 150, 96, INK.bad, 700); write(x, "союзники", 175, 188, 28, "#a6c6ba"); write(x, "враги", 905, 188, 28, "#a6c6ba");
+  let f; for (let size = 32; size >= 14; size -= 2) { f = flowLayout(d, 912, 74, 6, size, 170); if (!f || f.H <= 400) { if (f) f.size = size; break; } }
+  if (f) {
+    f.size = f.size || 14; x.save(); x.translate(84, 215 + Math.max(0, (400 - f.H) / 2)); if (f.H > 400) x.scale(1, 400 / f.H);
+    for (const v of f.ticks) { x.fillStyle = v ? "rgba(255,255,255,.1)" : "rgba(255,255,255,.35)"; x.fillRect(f.left, f.y(v), f.inner, 2); write(x, shortNum(v), f.left - 12, f.y(v) + 8, 24, "#a6c6ba", 400, "right"); }
+    for (const t of f.minutes) { x.fillStyle = "rgba(255,255,255,.1)"; x.fillRect(f.x(t), 0, 2, f.H - 18); }
+    const path = () => { x.beginPath(); f.points.forEach((q, i) => x[i ? "lineTo" : "moveTo"](f.x(q.t), f.y(q.v))); };
+    for (const [color, t, h] of [[INK.good, 0, f.y(0)], [INK.bad, f.y(0), f.H - f.y(0)]]) { x.save(); x.beginPath(); x.rect(0, t, f.W, h); x.clip(); path(); x.lineTo(f.x(f.points.at(-1).t), f.y(0)); x.lineTo(f.x(0), f.y(0)); x.closePath(); x.globalAlpha = .3; x.fillStyle = color; x.fill(); x.globalAlpha = 1; path(); x.strokeStyle = color; x.lineWidth = 8; x.lineJoin = x.lineCap = "round"; x.stroke(); x.restore(); }
+    for (const i of f.icons) face(x, pics.get(i.who), d.hero(i.who.hero_id).name, i.x, i.y, f.size / 2 - 1);
+    x.restore();
+  }
+  d.teams.forEach((team, n) => { const l = 78 + n * 474; write(x, n ? "Враги" : "Союзники", l, 672, 42, n ? INK.bad : INK.good, 800, "left", SERIF);
+    [...team].sort((a, b) => b.worth - a.worth).forEach((v, i) => { const y = 722 + i * 79; face(x, pics.get(v), d.hero(v.hero_id).name, l + 32, y, 32); write(x, v.name, l + 76, y - 1, 32, v === d.self ? "#36e0b6" : "#f4ebd6", 700, "left", SANS, 212); write(x, d.hero(v.hero_id).name, l + 76, y + 27, 25, "#a6c6ba", 400, "left", SANS, 212);
+      write(x, `${v.k} / ${v.d} / ${v.a}`, l + 448, y - 1, 32, "#f4ebd6", 700, "right"); write(x, souls(v.worth), l + 448, y + 27, 25, "#a6c6ba", 400, "right"); }); });
   return c;
 }
 async function changesCard() {
