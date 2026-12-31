@@ -185,6 +185,16 @@ details[open]>summary::after{transform:rotate(225deg)}
 .loot .card{width:46px;height:46px;border-radius:12px}
 .soft{width:100%;min-height:48px;margin-top:12px;border-radius:99px;background:rgb(54 224 182/.13);color:var(--neon);font-weight:700}
 .back{min-height:46px;color:var(--neon);font-weight:600;padding:0}
+.story p{position:relative;padding:11px 0 11px 22px}.story p+p{border-top:1px solid var(--line)}.story p span{color:var(--cream)}
+.story p::before{content:"";position:absolute;left:2px;top:19px;width:9px;height:9px;border-radius:9px;background:currentColor}
+.tip{margin-top:12px}.pair .frame{padding:12px 14px}
+.tier{display:grid;grid-template-columns:58px 1fr;margin-bottom:12px;border-radius:22px;overflow:hidden;background:var(--panel)}
+.tier>b{display:grid;place-items:center;background:var(--c);color:var(--ink);font:800 38px/1 var(--serif)}
+.tier>div{display:grid;grid-template-columns:repeat(auto-fill,minmax(52px,1fr));gap:8px 4px;padding:10px}
+.tier button{padding:0;min-width:0;display:grid;justify-items:center;font-size:13px;color:var(--dim)}.tier .pic{width:46px;height:46px}
+.hint{padding:11px 0}.hint+.hint{border-top:1px solid var(--line)}.faces{display:flex;gap:18px;padding-top:6px;font-size:14px}.faces div{display:grid;justify-items:center;gap:3px}
+.shade{height:210px;display:grid;place-items:center;margin-top:8px;border-radius:18px;background:#1b8f76}.shade .pic{width:auto;height:200px;border-radius:0;background:none;object-fit:contain;filter:brightness(0)}
+.row.plain{grid-template-columns:1fr auto}.row.four{grid-template-columns:26px auto 1fr auto}.row.own .name{color:var(--neon)}.medal{background:none!important;border-radius:0!important;object-fit:contain!important}
 .note{padding:28px 6px;color:var(--dim)}.note .act{display:block;margin-top:14px}
 .foot{color:var(--dim);font-size:14px;padding:22px 4px 0}
 .wait{height:92px;margin-top:14px;border-radius:26px;background:var(--panel);animation:pulse 1.2s ease-in-out infinite alternate}
@@ -221,6 +231,7 @@ const SHARE = "https://deadlock-share.v7sd6jkr7m.workers.dev";      // поср�
 const REGIONS = [["Europe", "Европа"], ["NAmerica", "Сев. Америка"], ["Asia", "Азия"], ["SAmerica", "Юж. Америка"], ["Oceania", "Океания"]];
 const tg = window.Telegram && window.Telegram.WebApp, inTg = !!(tg && tg.initData);
 const $ = id => document.getElementById(id), app = $("app");
+const LOCALE = {ru: "ru-RU", uk: "uk-UA", en: "en-GB"};
 const store = {
   get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* хранилище недоступно */ } }
@@ -242,6 +253,435 @@ function toggleFav(kind, id, extra) {
 }
 const favButton = (kind, id, extra) => el("button", {class: "soft", onclick: () => toggleFav(kind, id, extra)},
   favs[kind].some(x => x.id === id) ? "Убрать из избранного" : "Добавить в избранное");
+const guessLang = () => { const c = inTg && tg.initDataUnsafe && tg.initDataUnsafe.user && tg.initDataUnsafe.user.language_code || ""; return c.startsWith("uk") ? "uk" : c.startsWith("en") ? "en" : "ru"; };
+let lang = store.get("lang") || guessLang(); document.documentElement.lang = lang;
+function setLang(v) { lang = v; document.documentElement.lang = v; store.set("lang", v); if (cloud) cloud.setItem("lang", v); words = null; tick(); render(); }
+/* ---------- Перевод ---------- */
+// Каждая строка: русский, украинский, английский. {} заменяет любую подстановку
+const WORDS = [
+["Оружие", "Зброя", "Weapon"],
+["Живучесть", "Живучість", "Vitality"],
+["Дух", "Дух", "Spirit"],
+["Европа", "Європа", "Europe"],
+["Сев. Америка", "Півн. Америка", "N. America"],
+["Азия", "Азія", "Asia"],
+["Юж. Америка", "Півд. Америка", "S. America"],
+["Океания", "Океанія", "Oceania"],
+["Убрано из избранного", "Прибрано з обраного", "Removed from favourites"],
+["Добавлено в избранное", "Додано до обраного", "Added to favourites"],
+["Убрать из избранного", "Прибрати з обраного", "Remove from favourites"],
+["Добавить в избранное", "Додати до обраного", "Add to favourites"],
+["матч", "матч", "match"],
+["матча", "матчі", "matches"],
+["матчей", "матчів", "matches"],
+["Сильный", "Сильний", "Strong"],
+["Средний", "Середній", "Average"],
+["Слабый", "Слабкий", "Weak"],
+["Мало матчей для статистики. Выберите другой ранг или период.", "Замало матчів для статистики. Оберіть інший ранг або період.", "Not enough matches. Pick another rank or period."],
+["сильно, от 52%", "сильно, від 52%", "strong, 52% and up"],
+["средне", "середньо", "average"],
+["слабо, ниже 48%", "слабко, нижче 48%", "weak, below 48%"],
+["{}, побед {}", "{}, перемог {}", "{}, won {}"],
+["Билд {}", "Білд {}", "Build {}"],
+["Ранг", "Ранг", "Rank"],
+["Все ранги", "Усі ранги", "All ranks"],
+["все ранги", "усі ранги", "all ranks"],
+["Phantom и выше", "Phantom і вище", "Phantom and up"],
+["Период", "Період", "Period"],
+["7 дней", "7 днів", "7 days"],
+["14 дней", "14 днів", "14 days"],
+["30 дней", "30 днів", "30 days"],
+["Статистика: deadlock-api.com. Проект фанатский, не связан с Valve.", "Статистика: deadlock-api.com. Фанатський проєкт, не пов’язаний з Valve.", "Stats by deadlock-api.com. A fan project, not affiliated with Valve."],
+["Новости в канале Deadlock • News", "Новини в каналі Deadlock • News", "News in the Deadlock • News channel"],
+["Назад", "Назад", "Back"],
+["Не скопировалось, запомните ID: {}", "Не скопіювалося, запам’ятайте ID: {}", "Copy failed, the ID is {}"],
+["ID скопирован", "ID скопійовано", "ID copied"],
+["Найти героя", "Знайти героя", "Find a hero"],
+["Лучший герой сейчас", "Найкращий герой зараз", "Best hero right now"],
+["Выигрывает {} матчей из 100", "Виграє {} матчів зі 100", "Wins {} matches out of 100"],
+["Итоги {} года", "Підсумки {} року", "{} in review"],
+["Итоги месяца", "Підсумки місяця", "Month in review"],
+["Ваши рекорды и карточка для друзей", "Ваші рекорди й картка для друзів", "Your records and a card for friends"],
+["Сохраните профиль и узнайте свои рекорды", "Збережіть профіль і дізнайтеся свої рекорди", "Save your profile to see your records"],
+["Рекорды, герои и карточка для друзей", "Рекорди, герої й картка для друзів", "Records, heroes and a card for friends"],
+["Герои", "Герої", "Heroes"],
+["Кто силён сейчас", "Хто сильний зараз", "Who is strong now"],
+["Контрпики", "Контрпіки", "Counters"],
+["Кем брать врага", "Ким бити ворога", "Who beats the enemy"],
+["Билды", "Білди", "Builds"],
+["С ID для игры", "З ID для гри", "With in-game IDs"],
+["Предметы", "Предмети", "Items"],
+["Что покупают", "Що купують", "What people buy"],
+["Подбор героя", "Підбір героя", "Draft helper"],
+["Кого взять против врагов", "Кого взяти проти ворогів", "Who to pick vs enemies"],
+["Что изменилось", "Що змінилося", "What changed"],
+["Кто вырос за неделю", "Хто виріс за тиждень", "Who rose this week"],
+["Тир-лист", "Тір-ліст", "Tier list"],
+["Герои от S до C", "Герої від S до C", "Heroes from S to C"],
+["Угадай героя", "Вгадай героя", "Guess the hero"],
+["Сегодня уже сыграно", "Сьогодні вже зіграно", "Already played today"],
+["Одна загадка в день", "Одна загадка на день", "One puzzle a day"],
+["Моя статистика и матчи", "Моя статистика й матчі", "My stats and matches"],
+["Мой профиль", "Мій профіль", "My profile"],
+["Сохраните ник и следите за своей игрой", "Збережіть нік і стежте за своєю грою", "Save your name and track your games"],
+["Игроки", "Гравці", "Players"],
+["Поиск по нику и таблица лидеров", "Пошук за ніком і таблиця лідерів", "Search and leaderboards"],
+["Рейтинг канала", "Рейтинг каналу", "Channel ranking"],
+["Лучшие среди читателей", "Найкращі серед читачів", "Best among readers"],
+["Избранное", "Обране", "Favourites"],
+["Чаще побеждают", "Частіше перемагають", "Winning more"],
+["Чаще проигрывают", "Частіше програють", "Losing more"],
+["Популярные билды", "Популярні білди", "Popular builds"],
+["{}, в {} матчей", "{}, у {} матчів", "{}, in {} of matches"],
+["Такого героя нет. Пишите имя на английском, например Haze.", "Такого героя немає. Пишіть ім’я англійською, наприклад Haze.", "No such hero. Try a name like Haze."],
+["Против кого играете?", "Проти кого граєте?", "Who are you facing?"],
+["По победам", "За перемогами", "By win rate"],
+["По популярности", "За популярністю", "By popularity"],
+["Лучшие союзники", "Найкращі союзники", "Best allies"],
+["Удобные враги", "Зручні вороги", "Easy enemies"],
+["Худшие союзники", "Найгірші союзники", "Worst allies"],
+["Процент побед {} в команде с этим героем.", "Відсоток перемог {} у команді з цим героєм.", "{} win rate with this hero on the team."],
+["Процент побед {} против этого героя.", "Відсоток перемог {} проти цього героя.", "{} win rate against this hero."],
+["Выигрывает {} {} из 100, {}-е место среди {} героев", "Виграє {} {} зі 100, {}-е місце серед {} героїв", "Wins {1} of 100 matches, ranked {3} of {4} heroes"],
+["Выбирают в", "Обирають у", "Picked in"],
+["{} игр", "{} ігор", "{} of games"],
+["У / С / П", "В / С / Д", "K / D / A"],
+["Матчей", "Матчів", "Matches"],
+["Союзники", "Союзники", "Allies"],
+["Герой", "Герой", "Hero"],
+["Герой {}", "Герой {}", "Hero {}"],
+["Все герои", "Усі герої", "All heroes"],
+["В списке билды, у которых не меньше {} матчей.", "У списку білди, які мають щонайменше {} матчів.", "Builds with at least {} matches."],
+["Автор удалил или скрыл этот билд.", "Автор видалив або приховав цей білд.", "The author deleted or hid this build."],
+["ID билда", "ID білда", "Build ID"],
+["Скопировать ID", "Скопіювати ID", "Copy ID"],
+["Вставьте ID в поиск билдов в игре.", "Вставте ID у пошук білдів у грі.", "Paste the ID into the in-game build search."],
+["По ситуации", "За ситуацією", "Situational"],
+["Всё о герое {}", "Усе про героя {}", "All about {}"],
+["Поиск", "Пошук", "Search"],
+["Лидеры", "Лідери", "Leaders"],
+["Без имени", "Без імені", "No name"],
+["Введите ник, чтобы увидеть ранг, винрейт и матчи.", "Введіть нік, щоб побачити ранг, вінрейт і матчі.", "Enter a name to see rank, win rate and matches."],
+["Точный аккаунт в таблице лидеров не указан. Вот кто подходит по нику:", "Точний акаунт у таблиці лідерів не вказано. Ось хто підходить за ніком:", "The leaderboard does not name the exact account. These match by name:"],
+["Аккаунт с таким ником не нашёлся. Возможно, игрок сменил ник или скрыл статистику.", "Акаунт із таким ніком не знайшовся. Можливо, гравець змінив нік або приховав статистику.", "No account with this name. The player may have renamed or hidden their stats."],
+["Найдите себя один раз, и здесь всегда будут ваши матчи, герои и враги.", "Знайдіть себе один раз, і тут завжди будуть ваші матчі, герої та вороги.", "Find yourself once and your matches, heroes and enemies will always be here."],
+["Подойдёт ник, Steam ID или ссылка вида steamcommunity.com/profiles/…", "Підійде нік, Steam ID або посилання на кшталт steamcommunity.com/profiles/…", "A name, Steam ID or a steamcommunity.com/profiles/… link works."],
+["сильнее всего против {}", "найсильніший проти {}", "strongest vs {}"],
+["слабее всего против {}", "найслабший проти {}", "weakest vs {}"],
+["Врагов отмечено: {} из 6", "Ворогів позначено: {} з 6", "Enemies selected: {} of 6"],
+["Отметьте героев вражеской команды.", "Позначте героїв ворожої команди.", "Select the enemy heroes."],
+["Очистить выбор", "Очистити вибір", "Clear selection"],
+["Мои герои", "Мої герої", "My heroes"],
+["Кого взять", "Кого взяти", "Good picks"],
+["Кого не брать", "Кого не брати", "Avoid"],
+["Это средний винрейт героя против каждого из отмеченных врагов, а не шанс выиграть весь матч.", "Це середній вінрейт героя проти кожного з позначених ворогів, а не шанс виграти весь матч.", "This is the average win rate against each selected enemy, not the chance to win the match."],
+["Нет героев, на которых вы сыграли от 5 матчей. Посмотрите «Все герои».", "Немає героїв, на яких ви зіграли від 5 матчів. Подивіться «Усі герої».", "No heroes with 5 or more of your matches. Try “All heroes”."],
+["было {}, стало {}", "було {}, стало {}", "was {}, now {}"],
+["в {} матчей, раньше {}", "у {} матчів, раніше {}", "in {} of matches, before {}"],
+["Последние 7 дней против предыдущих семи.", "Останні 7 днів проти попередніх семи.", "The last 7 days against the 7 before."],
+["Сделать картинку для поста", "Зробити картинку для допису", "Make a picture to post"],
+["Выросли", "Зросли", "Up"],
+["Просели", "Просіли", "Down"],
+["С кем сравнить?", "З ким порівняти?", "Compare with whom?"],
+["Введите ник друга в Steam или ссылку на его профиль.", "Введіть нік друга в Steam або посилання на його профіль.", "Enter a friend’s Steam name or profile link."],
+["Нечего сравнить: у игрока {} нет матчей в базе.", "Нічого порівнювати: у гравця {} немає матчів у базі.", "Nothing to compare: {} has no matches on record."],
+["Поделиться сравнением", "Поділитися порівнянням", "Share comparison"],
+["Последние матчи", "Останні матчі", "Recent matches"],
+["Средние за последние 100 матчей каждого. Зелёным отмечен тот, у кого лучше.", "Середні за останні 100 матчів кожного. Зеленим позначено того, у кого краще.", "Averages over each player’s last 100 matches. The better value is green."],
+["Общие герои", "Спільні герої", "Shared heroes"],
+["Что изменилось в мете Deadlock за неделю", "Що змінилося в меті Deadlock за тиждень", "What changed in the Deadlock meta this week"],
+["Тир-лист героев Deadlock", "Тір-ліст героїв Deadlock", "Deadlock hero tier list"],
+["Итоги {} в Deadlock", "Підсумки {} у Deadlock", "{} in Deadlock: in review"],
+["Матч {} в Deadlock", "Матч {} у Deadlock", "{}: a Deadlock match"],
+["{} против {} в Deadlock", "{} проти {} у Deadlock", "{} vs {} in Deadlock"],
+["Статистика {} в Deadlock", "Статистика {} у Deadlock", "{}: Deadlock stats"],
+["Отправить в Telegram", "Надіслати в Telegram", "Send in Telegram"],
+["Готовлю…", "Готую…", "Preparing…"],
+["Разрешите боту писать вам", "Дозвольте боту писати вам", "Allow the bot to message you"],
+["Не вышло, попробуйте ещё раз", "Не вийшло, спробуйте ще раз", "That failed, try again"],
+["Зажмите картинку, чтобы сохранить её.", "Затисніть картинку, щоб зберегти її.", "Press and hold the picture to save it."],
+["Не вышло, сохраните картинку вручную", "Не вийшло, збережіть картинку вручну", "That failed, save the picture by hand"],
+["Сохранить или другое приложение", "Зберегти або інший застосунок", "Save or use another app"],
+["Поделиться картинкой", "Поділитися картинкою", "Share picture"],
+["Отправить ссылку на канал", "Надіслати посилання на канал", "Send a link to the channel"],
+["побед {} из {}", "перемог {} з {}", "won {} of {}"],
+["Душ в минуту", "Душ за хвилину", "Souls per minute"],
+["душ в минуту", "душ за хвилину", "souls per minute"],
+["Все игры", "Усі ігри", "All games"],
+["Победы", "Перемоги", "Wins"],
+["Поражения", "Поразки", "Losses"],
+["Побед на этом герое пока нет.", "Перемог на цьому герої поки немає.", "No wins on this hero yet."],
+["Поражений на этом герое нет.", "Поразок на цьому герої немає.", "No losses on this hero."],
+["Мета и билды: {}", "Мета й білди: {}", "Meta and builds: {}"],
+["{}, {} мин", "{}, {} хв", "{}, {} min"],
+["{}, {} мин, Street Brawl", "{}, {} хв, Street Brawl", "{}, {} min, Street Brawl"],
+["Победа", "Перемога", "Victory"],
+["Поражение", "Поразка", "Defeat"],
+["Души", "Душі", "Souls"],
+["Состав и предметы этого матча пока недоступны. Попробуйте позже: свежие матчи появляются в базе не сразу.", "Склад і предмети цього матчу поки недоступні. Спробуйте пізніше: свіжі матчі з’являються в базі не одразу.", "Teams and items for this match are not available yet. Try later: new matches take a while to appear."],
+["Проверить снова", "Перевірити знову", "Check again"],
+["{} душ", "{} душ", "{} souls"],
+["Урон героям", "Шкода героям", "Hero damage"],
+["Урон строениям", "Шкода спорудам", "Building damage"],
+["Лечение", "Лікування", "Healing"],
+["Добито", "Добито", "Last hits"],
+["Кто и когда его убил", "Хто й коли його вбив", "Killed by, and when"],
+["Не от игрока", "Не від гравця", "Not by a player"],
+["Больше всех урона, {}", "Найбільше шкоди, {}", "Most damage, {}"],
+["Больше всех душ, {}", "Найбільше душ, {}", "Most souls, {}"],
+["Больше всех лечил, {}", "Найбільше лікував, {}", "Most healing, {}"],
+["убийства", "вбивства", "kills"],
+["Враги", "Вороги", "Enemies"],
+["Поделиться матчем", "Поділитися матчем", "Share match"],
+["Лучшие в матче", "Найкращі в матчі", "Best in the match"],
+["союзник", "союзник", "ally"],
+["враг", "ворог", "enemy"],
+["Команда {}. Ник открывает профиль, стрелка: предметы, урон и смерти.", "Команда {}. Нік відкриває профіль, стрілка: предмети, шкода й смерті.", "Team {}. A name opens the profile, the arrow shows items, damage and deaths."],
+["ID матча: {}", "ID матчу: {}", "Match ID: {}"],
+["{} тыс.", "{} тис.", "{}k"],
+["{} млн", "{} млн", "{}M"],
+["Скрытый игрок", "Прихований гравець", "Hidden player"],
+["Перевес по душам и время смертей по ходу матча", "Перевага за душами й час смертей упродовж матчу", "Soul lead and deaths over the match"],
+["{} погиб в {}", "{} загинув о {}", "{} died at {}"],
+["Самый большой отрыв: {} душ на {}-й минуте. ", "Найбільший відрив: {} душ на {}-й хвилині. ", "Biggest lead: {} souls at minute {}. "],
+["Самое большое отставание: {} душ на {}-й минуте. ", "Найбільше відставання: {} душ на {}-й хвилині. ", "Biggest deficit: {} souls at minute {}. "],
+["Коснитесь графика, чтобы увидеть, кто погиб.", "Торкніться графіка, щоб побачити, хто загинув.", "Tap the chart to see who died."],
+["союзников", "союзників", "allies"],
+["врагов", "ворогів", "enemies"],
+[", у {} больше на {} душ. ", ", у {} більше на {} душ. ", ", {} ahead by {} souls. "],
+[", души поровну. ", ", душ порівну. ", ", souls are even. "],
+[" погиб в {}", " загинув о {}", " died at {}"],
+[" погиб в {} (убил {})", " загинув о {} (вбив {})", " died at {} (killed by {})"],
+["Никто не погиб.", "Ніхто не загинув.", "Nobody died."],
+["Ход матча", "Хід матчу", "Match flow"],
+["Смерти союзников", "Смерті союзників", "Ally deaths"],
+["Смерти врагов", "Смерті ворогів", "Enemy deaths"],
+["Голова с красным крестиком: этот герой умер в это время. Линия: на сколько душ впереди союзники.", "Голова з червоним хрестиком: цей герой загинув у цей час. Лінія: на скільки душ попереду союзники.", "A head with a red cross: this hero died at that time. The line: how many souls the allies lead by."],
+["Голова с красным крестиком: этот герой умер в это время. Линия: на сколько душ впереди союзники. Обведены смерти игрока {}.", "Голова з червоним хрестиком: цей герой загинув у цей час. Лінія: на скільки душ попереду союзники. Обведено смерті гравця {}.", "A head with a red cross: this hero died at that time. The line: how many souls the allies lead by. Deaths of {} are circled."],
+["Новости канала", "Новини каналу", "Channel news"],
+["Форма по неделям", "Форма за тижнями", "Weekly form"],
+["Процент побед и число игр. Справа эта неделя.", "Відсоток перемог і кількість ігор. Праворуч цей тиждень.", "Win rate and games played. This week is on the right."],
+["Пока нет напарников, с которыми сыграно хотя бы 3 матча.", "Поки немає напарників, з якими зіграно хоча б 3 матчі.", "No teammates with at least 3 matches yet."],
+["Чаще вместе", "Частіше разом", "Most played"],
+["Лучше вместе", "Краще разом", "Best together"],
+["вместе {}, побед {}", "разом {}, перемог {}", "{} together, {} won"],
+["вместе {}", "разом {}", "{} together"],
+["Ваш винрейт с каждым напарником, от {} совместных матчей.", "Ваш вінрейт із кожним напарником, від {} спільних матчів.", "Your win rate with each teammate, from {} shared matches."],
+["Общий винрейт с каждым напарником, от {} совместных матчей.", "Спільний вінрейт із кожним напарником, від {} спільних матчів.", "Win rate with each teammate, from {} shared matches."],
+["винрейт", "вінрейт", "win rate"],
+["Любимые герои", "Улюблені герої", "Favourite heroes"],
+["смерти", "смерті", "deaths"],
+["помощь", "допомога", "assists"],
+["матчей в базе", "матчів у базі", "matches on record"],
+["союзники", "союзники", "allies"],
+["враги", "вороги", "enemies"],
+["Мета недели", "Мета тижня", "Weekly meta"],
+["Как изменился винрейт героев за 7 дней", "Як змінився вінрейт героїв за 7 днів", "How hero win rates moved in 7 days"],
+["сейчас {}", "зараз {}", "now {}"],
+["{} за месяц", "{} за місяць", "{} this month"],
+["{} за месяц, уровень игр {}", "{} за місяць, рівень ігор {}", "{} this month, plays at {}"],
+["{}, уровень игр {}", "{}, рівень ігор {}", "{}, plays at {}"],
+["Ник в Steam", "Нік у Steam", "Steam name"],
+["Найти", "Знайти", "Find"],
+["Никого не нашли. Проверьте ник или вставьте ссылку на профиль Steam.", "Нікого не знайшли. Перевірте нік або вставте посилання на профіль Steam.", "Nobody found. Check the name or paste a Steam profile link."],
+["Рейтинговых матчей пока нет", "Рейтингових матчів поки немає", "No ranked matches yet"],
+["ранг", "ранг", "rank"],
+["примерно, по уровню матчей", "приблизно, за рівнем матчів", "estimated from match level"],
+["Игрок", "Гравець", "Player"],
+["Матчей не видно. Возможно, их нет в базе или игрок скрыл статистику.", "Матчів не видно. Можливо, їх немає в базі або гравець приховав статистику.", "No matches visible. They may be missing, or the player hid their stats."],
+["Показать ещё", "Показати ще", "Show more"],
+["За 30 дней", "За 30 днів", "30 days"],
+["За всё время", "За весь час", "All time"],
+["Статистика по врагам сейчас не загрузилась. Попробуйте позже.", "Статистика за ворогами зараз не завантажилася. Спробуйте пізніше.", "Enemy stats did not load. Try later."],
+["Пока мало матчей. Выберите «За всё время» или сыграйте ещё.", "Поки мало матчів. Оберіть «За весь час» або зіграйте ще.", "Too few matches. Choose “All time” or play more."],
+["Только лучшие и худшие", "Лише найкращі й найгірші", "Best and worst only"],
+["Против них вы побеждаете", "Проти них ви перемагаєте", "You beat these"],
+["Чаще побеждает", "Частіше перемагає", "Usually beats"],
+["Против них вы проигрываете", "Проти них ви програєте", "You lose to these"],
+["Чаще проигрывает", "Частіше програє", "Usually loses to"],
+["Показать всех врагов", "Показати всіх ворогів", "Show all enemies"],
+["Считаются герои, против которых сыграно от {} матчей.", "Враховано героїв, проти яких зіграно від {} матчів.", "Heroes faced in at least {} matches."],
+["Чаще играет", "Частіше грає", "Most played"],
+["Лучше побеждает", "Краще перемагає", "Best win rate"],
+["Герои, на которых сыграно меньше 5 матчей, стоят в конце.", "Герої, на яких зіграно менше 5 матчів, стоять у кінці.", "Heroes with fewer than 5 matches are at the end."],
+["За все матчи в базе. Нажмите на героя, чтобы увидеть все игры на нём.", "За всі матчі в базі. Натисніть на героя, щоб побачити всі ігри на ньому.", "All matches on record. Tap a hero to see every game on it."],
+["побед за {}", "перемог за {}", "wins over {}"],
+["Серия", "Серія", "Streak"],
+["{} победа", "{} перемога", "{} win"],
+["{} победы", "{} перемоги", "{} wins"],
+["{} побед", "{} перемог", "{} wins"],
+["{} поражение", "{} поразка", "{} loss"],
+["{} поражения", "{} поразки", "{} losses"],
+["{} поражений", "{} поразок", "{} losses"],
+["побед", "перемог", "wins"],
+["Последние матчи, новые слева", "Останні матчі, нові ліворуч", "Recent matches, newest on the left"],
+["Профиль сохранён", "Профіль збережено", "Profile saved"],
+["Сделать моим профилем", "Зробити моїм профілем", "Make this my profile"],
+["Это я, сохранить профиль", "Це я, зберегти профіль", "This is me, save profile"],
+["Поделиться", "Поділитися", "Share"],
+["Сравнить с другом", "Порівняти з другом", "Compare with a friend"],
+["Сравнить со мной", "Порівняти зі мною", "Compare with me"],
+["Сравнить с другим", "Порівняти з іншим", "Compare with another"],
+["Матчи", "Матчі", "Matches"],
+["Рост", "Зростання", "Growth"],
+["Напарники", "Напарники", "Teammates"],
+["Профиль убран", "Профіль прибрано", "Profile removed"],
+["Сменить профиль", "Змінити профіль", "Change profile"],
+["Начало игры", "Початок гри", "Early game"],
+["Линия", "Лінія", "Lane"],
+["Середина игры", "Середина гри", "Mid game"],
+["Поздняя игра", "Пізня гра", "Late game"],
+["Основа", "Основа", "Core"],
+["Все", "Усі", "All"],
+["Тир {}", "Тір {}", "Tier {}"],
+["в {} игр, на {}-й мин", "у {} ігор, на {}-й хв", "in {} of games, at min {}"],
+["покупок: {}, на {}-й мин", "покупок: {}, на {}-й хв", "bought {}, at min {}"],
+["Прокачка", "Прокачування", "Ability order"],
+["открыть", "відкрити", "unlock"],
+["улучшить за {}", "покращити за {}", "upgrade for {}"],
+["Точка: открыть способность. Цифра: улучшить за столько очков.", "Крапка: відкрити здібність. Цифра: покращити за стільки очок.", "Dot: unlock the ability. Number: upgrade for that many points."],
+["Любимый герой", "Улюблений герой", "Favourite hero"],
+["Лучше всего побеждает", "Найкраще перемагає", "Best win rate"],
+["Самый неудобный враг", "Найнезручніший ворог", "Toughest enemy"],
+["часов в игре", "годин у грі", "hours played"],
+["побед подряд", "перемог поспіль", "wins in a row"],
+["рекорд убийств", "рекорд убивств", "kill record"],
+["раз лучший в матче", "разів найкращий у матчі", "times match MVP"],
+["убийств всего", "убивств загалом", "total kills"],
+["Тир-лист героев", "Тір-ліст героїв", "Hero tier list"],
+["{}, {}, за {} дней", "{}, {}, за {} днів", "{}, {}, {} days"],
+["Камбэк: команда отставала на {} душ на {}-й минуте и всё равно победила.", "Камбек: команда відставала на {} душ на {}-й хвилині й усе одно перемогла.", "Comeback: the team was {} souls behind at minute {} and still won."],
+["Команда вела на {} душ на {}-й минуте, но упустила перевес.", "Команда вела на {} душ на {}-й хвилині, але втратила перевагу.", "The team led by {} souls at minute {} but lost the lead."],
+["Когда ведёте, берите цели на карте вместе и не деритесь поодиночке.", "Коли ведете, беріть цілі на карті разом і не бийтеся поодинці.", "When ahead, take map objectives together and avoid solo fights."],
+["Перелом: после {}-й минуты союзники вели по душам до конца.", "Перелом: після {}-ї хвилини союзники вели за душами до кінця.", "Turning point: after minute {} the allies led in souls to the end."],
+["Перелом: после {}-й минуты враги вели по душам до конца.", "Перелом: після {}-ї хвилини вороги вели за душами до кінця.", "Turning point: after minute {} the enemies led in souls to the end."],
+["Союзники вели по душам с самого начала.", "Союзники вели за душами від самого початку.", "The allies led in souls from the start."],
+["Враги вели по душам с самого начала.", "Вороги вели за душами від самого початку.", "The enemies led in souls from the start."],
+["К концу матча у врагов было больше душ, но победа осталась за союзниками.", "Наприкінці матчу у ворогів було більше душ, але перемога лишилася за союзниками.", "The enemies had more souls at the end, but the allies won."],
+["К концу матча у союзников было больше душ, но матч проигран.", "Наприкінці матчу у союзників було більше душ, але матч програно.", "The allies had more souls at the end but lost the match."],
+["Душ в минуту больше обычного на этом герое: {}, в среднем {}.", "Душ за хвилину більше, ніж зазвичай на цьому герої: {}, у середньому {}.", "More souls per minute than usual on this hero: {}, average {}."],
+["Душ в минуту меньше обычного на этом герое: {}, в среднем {}.", "Душ за хвилину менше, ніж зазвичай на цьому герої: {}, у середньому {}.", "Fewer souls per minute than usual on this hero: {}, average {}."],
+["Между драками забирайте волны и лагеря: душ было меньше обычного.", "Між бійками забирайте хвилі й табори: душ було менше, ніж зазвичай.", "Take waves and camps between fights: souls were lower than usual."],
+["Смертей больше обычного: {}, в среднем {}.", "Смертей більше, ніж зазвичай: {}, у середньому {}.", "More deaths than usual: {}, average {}."],
+["Смертей меньше обычного: {}, в среднем {}.", "Смертей менше, ніж зазвичай: {}, у середньому {}.", "Fewer deaths than usual: {}, average {}."],
+["Смертей было слишком много. Проверяйте карту, прежде чем идти вперёд.", "Смертей було забагато. Перевіряйте карту, перш ніж іти вперед.", "Too many deaths. Check the map before pushing forward."],
+["Тяжёлый отрезок: смертей {} с {} по {}.", "Важкий відрізок: смертей {} з {} до {}.", "Rough patch: {} deaths from {} to {}."],
+["После второй смерти подряд сбавьте темп: соберите души и вернитесь с командой.", "Після другої смерті поспіль сповільніться: зберіть душі й поверніться з командою.", "After a second death in a row, slow down: collect souls and return with the team."],
+["Чаще всего убивал {}: {} из {}.", "Найчастіше вбивав {}: {} з {}.", "Killed most often by {}: {} of {}."],
+["Посмотрите контрпики и предметы против {}.", "Подивіться контрпіки й предмети проти {}.", "Look at counters and items against {}."],
+["Участие в {} убийств команды.", "Участь у {} убивств команди.", "Took part in {} of the team’s kills."],
+["Участие только в {} убийств команды.", "Участь лише в {} убивств команди.", "Took part in only {} of the team’s kills."],
+["Чаще подключайтесь к дракам: в убийствах команды вы участвовали редко.", "Частіше долучайтеся до бійок: в убивствах команди ви брали участь рідко.", "Join fights more often: you were part of few team kills."],
+["Больше всех урона в команде: {}.", "Найбільше шкоди в команді: {}.", "Most damage on the team: {}."],
+["Главный бой: врагов погибло {} около {}.", "Головний бій: ворогів загинуло {} близько {}.", "Key fight: {} enemies died around {}."],
+["Проигранный бой: союзников погибло {} около {}.", "Програний бій: союзників загинуло {} близько {}.", "Lost fight: {} allies died around {}."],
+["Разбор матча", "Розбір матчу", "Match review"],
+["Что попробовать", "Що спробувати", "What to try"],
+["{} ступень", "{} сходинка", "{} step"],
+["{} ступени", "{} сходинки", "{} steps"],
+["{} ступеней", "{} сходинок", "{} steps"],
+["Как менялся ранг", "Як змінювався ранг", "Rank over time"],
+["Коснитесь графика, чтобы увидеть ранг в этот день.", "Торкніться графіка, щоб побачити ранг у цей день.", "Tap the chart to see the rank on that day."],
+["Урон в минуту", "Шкода за хвилину", "Damage per minute"],
+["Урон строениям в минуту", "Шкода спорудам за хвилину", "Building damage per minute"],
+["Убийства", "Вбивства", "Kills"],
+["Помощь", "Допомога", "Assists"],
+["Смерти", "Смерті", "Deaths"],
+["Точность стрельбы", "Точність стрільби", "Accuracy"],
+["Сравнение", "Порівняння", "Compare"],
+["Для графика нужно хотя бы 2 рейтинговых матча.", "Для графіка потрібно хоча б 2 рейтингові матчі.", "The chart needs at least 2 ranked matches."],
+["Сейчас", "Зараз", "Now"],
+["Лучший", "Найкращий", "Peak"],
+["нет игр", "немає ігор", "no games"],
+["Всё время", "Весь час", "All time"],
+["За 30 дней рейтинговых матчей мало.", "За 30 днів рейтингових матчів мало.", "Few ranked matches in 30 days."],
+["За 90 дней нет героя, на котором сыграно хотя бы 3 матча.", "За 90 днів немає героя, на якому зіграно хоча б 3 матчі.", "No hero with at least 3 matches in 90 days."],
+["Сильная сторона", "Сильна сторона", "Strong point"],
+["Стоит подтянуть", "Варто підтягнути", "Needs work"],
+["Вы", "Ви", "You"],
+["в среднем за матч", "у середньому за матч", "average per match"],
+["Тот же герой за {} дней. Справа среднее в матчах уровня: {}. Зелёным отмечено, где лучше среднего, красным, где хуже.", "Той самий герой за {} днів. Праворуч середнє в матчах рівня: {}. Зеленим позначено, де краще за середнє, червоним, де гірше.", "The same hero over {} days. On the right, the average in matches at this level: {}. Green is better than average, red is worse."],
+["Нужно хотя бы 20 матчей за 90 дней, иначе выводы о предметах будут случайными.", "Потрібно хоча б 20 матчів за 90 днів, інакше висновки про предмети будуть випадковими.", "At least 20 matches in 90 days are needed, otherwise item results would be random."],
+["у других {}", "в інших {}", "others {}"],
+["С ними побед больше", "З ними перемог більше", "More wins with these"],
+["С ними побед меньше", "З ними перемог менше", "Fewer wins with these"],
+["Пока ни один предмет не выделяется.", "Поки жоден предмет не вирізняється.", "No item stands out yet."],
+["За 90 дней, от 8 покупок. Обычный винрейт: {}. Учтено, что дорогие предметы чаще покупают в уже выигранных матчах. Это подсказка, а не приговор предмету.", "За 90 днів, від 8 покупок. Звичайний вінрейт: {}. Враховано, що дорогі предмети частіше купують у вже виграних матчах. Це підказка, а не вирок предмету.", "Over 90 days, from 8 purchases. Usual win rate: {}. This allows for costly items being bought in games already won. Treat it as a hint, not a verdict."],
+["{} год", "{} рік", "{}"],
+["За это время в базе меньше 5 матчей, итоги подводить рано.", "За цей час у базі менше 5 матчів, підбивати підсумки зарано.", "Fewer than 5 matches on record for this period, too early to sum up."],
+["Поделиться итогами", "Поділитися підсумками", "Share review"],
+["Часов в игре", "Годин у грі", "Hours played"],
+["Побед подряд", "Перемог поспіль", "Wins in a row"],
+["Убийств всего", "Убивств загалом", "Total kills"],
+["Героев", "Героїв", "Heroes"],
+["Рекорд убийств", "Рекорд убивств", "Kill record"],
+["MVP матча", "MVP матчу", "Match MVP"],
+["Особые моменты", "Особливі моменти", "Highlights"],
+["Самый боевой матч", "Найбойовіший матч", "Most kills in a match"],
+["Самый долгий день", "Найдовший день", "Busiest day"],
+["Ранг в начале и сейчас", "Ранг на початку й зараз", "Rank then and now"],
+["Главный напарник", "Головний напарник", "Top teammate"],
+["Считаются матчи, которые есть в открытой базе. Самые старые могли в неё не попасть.", "Враховано матчі, які є у відкритій базі. Найстаріші могли до неї не потрапити.", "Counts matches in the open database. The oldest ones may be missing."],
+["Картинка для друзей", "Картинка для друзів", "Picture for friends"],
+["Место зависит только от винрейта: S от 54%, A от 51%, B от 48%, C ниже.", "Місце залежить лише від вінрейту: S від 54%, A від 51%, B від 48%, C нижче.", "Placed by win rate only: S from 54%, A from 51%, B from 48%, C below."],
+["Как выступает", "Як виступає", "Performance"],
+["Винрейт {}, выбирают в {} матчей", "Вінрейт {}, обирають у {} матчів", "{} win rate, picked in {} of matches"],
+["Почти не играют", "Майже не грають", "Rarely played"],
+["Любимые предметы", "Улюблені предмети", "Favourite items"],
+["Кто ему неудобен", "Хто йому незручний", "Struggles against"],
+["Убийства, смерти, помощь", "Вбивства, смерті, допомога", "Kills, deaths, assists"],
+["нет данных", "немає даних", "no data"],
+["Первая буква", "Перша літера", "First letter"],
+["Силуэт", "Силует", "Silhouette"],
+["Мимо! Есть новая подсказка", "Повз! Є нова підказка", "Wrong! New hint unlocked"],
+["Угадай героя Deadlock", "Вгадай героя Deadlock", "Guess the Deadlock hero"],
+["Угадали!", "Вгадали!", "Correct!"],
+["Не угадали", "Не вгадали", "Not this time"],
+["Герой дня", "Герой дня", "Hero of the day"],
+["Попыток: {} из 6", "Спроб: {} з 6", "Tries: {} of 6"],
+["Попытки закончились", "Спроби закінчилися", "No tries left"],
+["Дней подряд: {}", "Днів поспіль: {}", "Days in a row: {}"],
+["Поделиться результатом", "Поділитися результатом", "Share result"],
+["Новая загадка завтра.", "Нова загадка завтра.", "A new puzzle tomorrow."],
+["Осталось попыток: {}. Каждая ошибка открывает подсказку.", "Залишилося спроб: {}. Кожна помилка відкриває підказку.", "Tries left: {}. Each miss unlocks a hint."],
+["Кто это?", "Хто це?", "Who is it?"],
+["Рейтинг открывается только внутри Telegram.", "Рейтинг відкривається лише всередині Telegram.", "The ranking opens only inside Telegram."],
+["Рейтинг ещё не включён. Загляните позже.", "Рейтинг ще не ввімкнено. Зазирніть пізніше.", "The ranking is not live yet. Check back later."],
+["Закройте приложение и откройте его снова.", "Закрийте застосунок і відкрийте його знову.", "Close the app and open it again."],
+["Рейтинг не загрузился. Попробуйте позже.", "Рейтинг не завантажився. Спробуйте пізніше.", "The ranking did not load. Try later."],
+["Читатели Deadlock News, которые сами решили участвовать.", "Читачі Deadlock News, які самі вирішили взяти участь.", "Deadlock News readers who chose to take part."],
+["Вы в рейтинге", "Ви в рейтингу", "You are in the ranking"],
+["Участвовать как {}", "Взяти участь як {}", "Join as {}"],
+["Все увидят ваш ник Steam, ранг и винрейт за неделю. Выйти можно в любой момент.", "Усі побачать ваш нік Steam, ранг і вінрейт за тиждень. Вийти можна будь-коли.", "Everyone will see your Steam name, rank and weekly win rate. You can leave any time."],
+["Сначала сохраните профиль", "Спочатку збережіть профіль", "Save your profile first"],
+["По рангу", "За рангом", "By rank"],
+["Лучшие за неделю", "Найкращі за тиждень", "Best this week"],
+["без ранга", "без рангу", "unranked"],
+["Пока никого. Станьте первым.", "Поки нікого. Станьте першим.", "Nobody yet. Be the first."],
+["За неделю никто не сыграл 10 матчей.", "За тиждень ніхто не зіграв 10 матчів.", "Nobody played 10 matches this week."],
+["Вы вышли из рейтинга", "Ви вийшли з рейтингу", "You left the ranking"],
+["Выйти из рейтинга", "Вийти з рейтингу", "Leave the ranking"],
+["Главная", "Головна", "Home"],
+["Профиль", "Профіль", "Profile"],
+["Разделы", "Розділи", "Sections"],
+["Загружаю", "Завантажую", "Loading"],
+["Данные не загрузились. Проверьте интернет или попробуйте через минуту.", "Дані не завантажилися. Перевірте інтернет або спробуйте за хвилину.", "Data did not load. Check your connection or try in a minute."],
+["Загрузить снова", "Завантажити знову", "Reload"]];
+let words = null;
+function tr(text) {
+  if (lang === "ru" || typeof text !== "string" || !/[а-яё]/i.test(text)) return text;
+  if (!words) {
+    const n = lang === "uk" ? 1 : 2; words = {exact: new Map(WORDS.map(w => [w[0], w[n]])), done: new Map(), rules: WORDS.filter(w => w[0].includes("{}")).sort((a, b) => b[0].length - a[0].length)
+      .map(w => [new RegExp("^" + w[0].split("{}").map(q => q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("(.+?)") + "$", "s"), w[n]])};
+  }
+  if (words.exact.has(text)) return words.exact.get(text);
+  if (words.done.has(text)) return words.done.get(text);
+  let out = null;
+  for (const [rule, to] of words.rules) { const m = text.match(rule); if (m) { let i = 1; out = to.replace(/\{(\d?)\}/g, (_, k) => tr(m[k ? Number(k) : i++])); break; } }
+  if (out === null) { const parts = text.split(/(, |\. |: |; |^\s+|\s+$)/); out = parts.length > 1 ? parts.map(q => q === text ? q : tr(q)).join("") : text; if (parts.length === 1 && window.missed) window.missed.add(text); }
+  words.done.set(text, out);
+  return out;
+}
 const filter = {rank: "", days: 14, ...store.get("filter")};
 let stack = [{screen: "home"}], turn = 0;
 const here = () => stack[stack.length - 1];
@@ -273,7 +713,7 @@ async function request(url) {
 function load(path, params = {}) {
   const url = new URL(API + path);
   for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
-  if (path.includes("/analytics/") && !params.account_ids) {
+  if (path.includes("/analytics/") && !params.account_ids && !("min_average_badge" in params)) {
     if (!params.min_unix_timestamp) url.searchParams.set("min_unix_timestamp", (Math.floor(Date.now() / 864e5) - filter.days) * 86400);
     if (filter.rank === "high") url.searchParams.set("min_average_badge", 91);
     else if (filter.rank) {
@@ -296,7 +736,7 @@ async function getMeta() {
   const total = rows.reduce((s, r) => s + r.matches, 0) || 1;
   return rows.filter(r => heroes.has(r.hero_id) && r.matches >= MIN).map(r => ({
     hero: heroes.get(r.hero_id), n: r.matches, wr: 100 * r.wins / r.matches, pick: 1200 * r.matches / total,
-    kda: ["kills", "deaths", "assists"].map(k => (r["total_" + k] / r.matches).toFixed(1).replace(".", ","))
+    kda: ["kills", "deaths", "assists"].map(k => dec(r["total_" + k] / r.matches))
   })).sort((a, b) => b.wr - a.wr);
 }
 async function getItems(hero) {
@@ -341,15 +781,16 @@ function el(tag, props = {}, ...kids) {
     if (k === "class") node.className = v;
     else if (k === "style") node.style.cssText = v;
     else if (k.startsWith("on")) node.addEventListener(k.slice(2), v);
-    else if (v !== null) node.setAttribute(k, v);
+    else if (v !== null) node.setAttribute(k, ["placeholder", "aria-label", "title", "alt"].includes(k) ? tr(v) : v);
   }
-  node.append(...kids.flat(Infinity).filter(k => k !== null && k !== undefined));
+  node.append(...kids.flat(Infinity).filter(k => k !== null && k !== undefined).map(tr));
   return node;
 }
-const pct = (n, d = 1) => n.toFixed(d).replace(".", ",") + "%";
-const num = n => Math.round(n).toLocaleString("ru-RU");
+const dec = (n, d = 1) => lang === "en" ? n.toFixed(d) : n.toFixed(d).replace(".", ",");
+const pct = (n, d = 1) => dec(n, d) + "%";
+const num = n => Math.round(n).toLocaleString(LOCALE[lang]);
 const many = (n, one, few, lots) => { const a = n % 100, b = n % 10; return a > 10 && a < 20 ? lots : b === 1 ? one : b > 1 && b < 5 ? few : lots; };
-const matches = n => `${num(n)} ${many(n, "матч", "матча", "матчей")}`;
+const matches = n => `${num(n)} ${lang === "en" ? n === 1 ? "match" : "matches" : lang === "uk" ? many(n, "матч", "матчі", "матчів") : many(n, "матч", "матча", "матчей")}`;
 // Границы оценки: 52% и выше сильно, ниже 48% слабо
 const tone = wr => wr >= 52 ? "good" : wr >= 48 ? "mid" : "bad";
 const verdict = wr => wr >= 52 ? "Сильный" : wr >= 48 ? "Средний" : "Слабый";
@@ -427,7 +868,7 @@ const tgLink = url => inTg ? tg.openTelegramLink(url) : open(url, "_blank", "noo
 const channel = () => el("button", {class: "frame plaque", onclick: () => tgLink(CHANNEL)}, "Новости в канале Deadlock • News");
 const back = () => inTg ? null : el("button", {class: "back", onclick: goBack}, "Назад");
 let toastTimer;
-function toast(text) { $("toast").textContent = text; clearTimeout(toastTimer); toastTimer = setTimeout(() => $("toast").textContent = "", 1800); }
+function toast(text) { $("toast").textContent = tr(text); clearTimeout(toastTimer); toastTimer = setTimeout(() => $("toast").textContent = "", 1800); }
 async function copy(text) {
   try { await navigator.clipboard.writeText(text); }
   catch {
@@ -454,15 +895,19 @@ const screens = {
       top ? el("button", {class: "star", onclick: () => go("hero", {id: top.hero.id})}, heroPic(top.hero, true), el("div", {}, el("div", {}, "Лучший герой сейчас"),
         el("div", {class: "title"}, top.hero.name), el("div", {class: "num"}, pct(top.wr)), el("div", {}, `Выигрывает ${Math.round(top.wr)} матчей из 100`))) : empty(FEW),
       el("div", {class: "tiles"},
+        recapSeason() ? tile(`Итоги ${recapYear()} года`, me ? "Ваши рекорды и карточка для друзей" : "Сохраните профиль и узнайте свои рекорды", "#a5782a", "#4a3110", () => me ? go("recap") : openTab("me"), null, "wide") : null,
         tile("Герои", "Кто силён сейчас", "#16806c", "#0b463b", () => openTab("heroes"), faces(meta.slice(1, 4))),
         tile("Контрпики", "Кем брать врага", "#8a3f3b", "#451f24", () => go("heroes", {part: "counters"}), faces(meta.slice(-3))),
         tile("Билды", "С ID для игры", "#8a6428", "#453113", () => openTab("builds"), builds.list.filter((b, i, l) => l.findIndex(x => x.hero.id === b.hero.id) === i).slice(0, 3).map(b => heroPic(b.hero))),
         tile("Предметы", "Что покупают", "#5e4a93", "#2d2450", () => openTab("items"), art),
         tile("Подбор героя", "Кого взять против врагов", "#1a6b87", "#0c3444", () => go("draft"), null),
         tile("Что изменилось", "Кто вырос за неделю", "#7a4a86", "#38203f", () => go("changes"), null),
+        tile("Тир-лист", "Герои от S до C", "#96503a", "#47241a", () => go("tiers"), null),
+        tile("Угадай героя", quizState().done ? "Сегодня уже сыграно" : "Одна загадка в день", "#3d7a3a", "#1b3b1d", () => go("quiz"), null),
         me ? tile(me.personaname, "Моя статистика и матчи", "#1d6a80", "#0d3643", () => openTab("me"), [picture([me.avatarfull], me.personaname)], "wide")
           : tile("Мой профиль", "Сохраните ник и следите за своей игрой", "#1d6a80", "#0d3643", () => openTab("me"), null, "wide"),
-        tile("Игроки", "Поиск по нику и таблица лидеров", "#285c46", "#133226", () => go("players"), null, "wide")),
+        tile("Игроки", "Поиск по нику и таблица лидеров", "#285c46", "#133226", () => go("players"), null),
+        tile("Рейтинг канала", "Лучшие среди читателей", "#4a5a9a", "#232c50", () => go("board"), null)),
       favs.heroes.length || favs.builds.length ? [el("h2", {}, "Избранное"),
         favs.heroes.length ? el("div", {class: "halos"}, favs.heroes.map(f => meta.find(m => m.hero.id === f.id)).filter(Boolean).slice(0, 10).map(halo)) : null,
         favs.builds.length ? el("div", {class: "panel", style: "margin-top:12px"}, favs.builds.filter(b => heroes.has(b.hero)).map(b => el("button", {class: "row", onclick: () => go("build", {id: b.id, hero: b.hero})},
@@ -470,7 +915,7 @@ const screens = {
       newsStrip(),
       meta.length > 10 ? [el("h2", {}, "Чаще побеждают"), el("div", {class: "halos"}, meta.slice(0, 5).map(halo)),
         el("h2", {}, "Чаще проигрывают"), el("div", {class: "halos"}, meta.slice(-5).reverse().map(halo)), legend()] : null,
-      el("h2", {}, "Популярные билды"), builds.list.length ? panel(builds.list.map(buildRow)) : empty(FEW), channel(), footer()];
+      el("h2", {}, "Популярные билды"), builds.list.length ? panel(builds.list.map(buildRow)) : empty(FEW), channel(), tabs([["ru", "Русский"], ["uk", "Українська"], ["en", "English"]], lang, setLang), footer()];
   },
   async heroes(p) {
     const meta = await getMeta(), list = el("div"), sort = p.sort || "wr";
@@ -621,16 +1066,16 @@ const screens = {
         el("div", {}, el("div", {class: win(h, -1)}, pct(h.wb, 0)), el("div", {class: "sub"}, matches(h.nb))))))] : null, footer()];
   },
   async card(p) {
-    const canvas = await ({changes: changesCard, match: () => matchCard(p.match), duel: () => duelCard(p.duel), player: () => playerCard(p.player)})[p.kind](), blob = await new Promise(ok => canvas.toBlob(ok, "image/png"));
+    const canvas = await ({changes: changesCard, tiers: tiersCard, recap: () => recapCard(p.recap), match: () => matchCard(p.match), duel: () => duelCard(p.duel), player: () => playerCard(p.player)})[p.kind](), blob = await new Promise(ok => canvas.toBlob(ok, "image/png"));
     const file = new File([blob], "deadlock-news.png", {type: "image/png"}), can = Boolean(navigator.canShare && navigator.canShare({files: [file]}));
-    const text = ({changes: () => "Что изменилось в мете Deadlock за неделю", match: () => `Матч ${p.match.name} в Deadlock`, duel: () => `${p.duel.a.name} против ${p.duel.b.name} в Deadlock`, player: () => `Статистика ${p.player.name} в Deadlock`})[p.kind]();
+    const text = ({changes: () => "Что изменилось в мете Deadlock за неделю", tiers: () => "Тир-лист героев Deadlock", recap: () => `Итоги ${p.recap.who.name} в Deadlock`, match: () => `Матч ${p.match.name} в Deadlock`, duel: () => `${p.duel.a.name} против ${p.duel.b.name} в Deadlock`, player: () => `Статистика ${p.player.name} в Deadlock`})[p.kind]();
     const native = Boolean(SHARE && inTg && tg.isVersionAtLeast("8.0"));
     const send = el("button", {class: "act", style: "width:100%;margin-top:14px"}, "Отправить в Telegram");
     send.addEventListener("click", async () => {
-      send.disabled = true; send.textContent = "Готовлю…";
+      send.disabled = true; send.textContent = tr("Готовлю…");
       try { tg.shareMessage(await prepareCard(canvas, p.kind)); }
       catch (e) { console.error(e); toast(e.message === "no_access" ? "Разрешите боту писать вам" : "Не вышло, попробуйте ещё раз"); }
-      send.disabled = false; send.textContent = "Отправить в Telegram";
+      send.disabled = false; send.textContent = tr("Отправить в Telegram");
     });
     return [back(), el("img", {class: "shot", src: canvas.toDataURL("image/png"), alt: text}), native ? send : el("p", {class: "verdict"}, "Зажмите картинку, чтобы сохранить её."),
       can ? el("button", {class: native ? "soft" : "act", style: "width:100%;margin-top:14px", onclick: () => navigator.share({files: [file]}).catch(e => { if (e.name !== "AbortError") toast("Не вышло, сохраните картинку вручную"); })}, native ? "Сохранить или другое приложение" : "Поделиться картинкой") : null,
@@ -648,7 +1093,7 @@ const screens = {
       el("button", {class: "soft", onclick: () => go("hero", {id: h.id})}, "Мета и билды: " + h.name), footer()];
   },
   async match(p) {
-    const d = await matchData(p), g = p.game, {hero, all, list, self, ours, teams} = d;
+    const [d, past] = await Promise.all([matchData(p), p.owner ? getGames(p.owner).catch(() => []) : []]), g = p.game, {hero, all, list, self, ours, teams} = d;
     const when = `${day(g.start_time)}, ${Math.round(g.match_duration_s / 60)} мин`;
     const title = el("h1", {class: g.win ? "good" : "bad", style: "padding:0"}, g.win ? "Победа" : "Поражение");
     if (!list) return [back(), el("div", {class: "frame", style: "margin-top:14px"}, title, el("div", {class: "sub", style: "padding-top:6px"}, when)),
@@ -666,7 +1111,7 @@ const screens = {
           el("div", {class: "right"}, el("div", {class: "name"}, `${x.k} / ${x.d} / ${x.a}`), el("div", {class: "sub"}, souls(x.worth) + " душ"))),
         el("dl", {class: "stats"}, [["Урон героям", x.damage], ["Урон строениям", x.boss], ["Лечение", x.heal], ["Добито", x.last_hits || 0]].map(([a, b]) => el("div", {}, el("dt", {}, a), el("dd", {}, num(b))))),
         loot.length ? el("div", {class: "loot"}, loot.map(i => { const c = itemPic(i); c.title = i.name; c.setAttribute("role", "img"); c.setAttribute("aria-label", i.name); return c; })) : null,
-        died.length ? [el("div", {class: "sub"}, "Когда погибал и от кого"), el("div", {class: "deaths"}, died.map(v => el("span", {title: v.by ? hero(v.by.hero_id).name : "Не от игрока"}, v.by ? heroPic(hero(v.by.hero_id)) : null, clock(v.t))))] : null);
+        died.length ? [el("div", {class: "sub"}, "Кто и когда его убил"), el("div", {class: "deaths"}, died.map(v => el("span", {title: v.by ? hero(v.by.hero_id).name : "Не от игрока"}, v.by ? heroPic(hero(v.by.hero_id)) : null, clock(v.t))))] : null);
     };
     const top = [["damage", "Больше всех урона"], ["worth", "Больше всех душ"], ["heal", "Больше всех лечил"]].filter(([k]) => best(k)[k] > 0);
     return [back(), el("div", {class: "frame", style: "margin-top:14px;text-align:center"}, title, el("div", {class: "sub", style: "padding-top:6px"}, when),
@@ -675,6 +1120,7 @@ const screens = {
         el("div", {class: "versus"}, el("i", {class: "good", style: `flex:${worth[0] || 1};background:currentColor`}), el("i", {class: "bad", style: `flex:${worth[1] || 1};background:currentColor`})),
         el("div", {class: "sub", style: "display:flex;justify-content:space-between;padding-top:6px"}, el("span", {}, souls(worth[0]) + " душ"), el("span", {}, souls(worth[1]) + " душ"))),
       el("button", {class: "soft", onclick: () => go("card", {kind: "match", match: p})}, "Поделиться матчем"),
+      storyView(matchStory(d, g, past)),
       flowChart(d),
       top.length ? [el("h2", {}, "Лучшие в матче"), panel(top.map(([k, text]) => { const x = best(k); return el("div", {class: "row"}, heroPic(hero(x.hero_id)),
         el("div", {}, el("div", {class: "name"}, hero(x.hero_id).name), el("div", {class: "sub"}, `${text}, ${x.team === ours ? "союзник" : "враг"}`)), el("div", {class: "name"}, k === "worth" ? souls(x[k]) : num(x[k]))); }))] : null,
@@ -685,8 +1131,8 @@ const screens = {
 };
 const TEAMS = ["Hidden King", "Archmother"];
 const side = v => typeof v === "number" ? v : /1$/.test(String(v)) ? 1 : 0;      // команда приходит числом или названием
-const day = t => new Date(t * 1000).toLocaleDateString("ru-RU", {day: "numeric", month: "short"});
-const souls = n => n >= 1000 ? (n / 1000).toFixed(1).replace(".", ",") + " тыс." : String(n || 0);
+const day = t => new Date(t * 1000).toLocaleDateString(LOCALE[lang], {day: "numeric", month: "short"});
+const souls = n => n >= 1000 ? dec(n / 1000) + " тыс." : String(n || 0);
 const kda = g => `${g.player_kills} / ${g.player_deaths} / ${g.player_assists}`;
 const fact = (a, b) => el("div", {}, el("dt", {}, a), el("dd", {}, b));
 const clock = t => `${String(Math.floor(t / 60)).padStart(2, "0")}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
@@ -709,53 +1155,59 @@ function flowLayout(d, W, left, right, size, height) {
   const at = (x, t) => { let v = 0; for (const o of x.stats || []) if (o.time_stamp_s <= t) v = o.net_worth || 0; return v; };
   const total = (team, t) => team.reduce((n, x) => n + at(x, t), 0);
   const points = [{t: 0, v: 0}, ...times.map(t => ({t, v: total(d.teams[0], t) - total(d.teams[1], t)}))];
-  const end = Math.max(d.duration || 0, times.at(-1)), inner = W - left - right, bins = Math.floor(inner / size);
-  const stacks = d.teams.map(team => { const out = Array.from({length: bins}, () => []);
-    for (const x of team) for (const v of x.death_details || []) out[Math.min(bins - 1, Math.floor(v.game_time_s / end * bins))].push({t: v.game_time_s, who: x, by: every.find(y => y.player_slot === v.killer_player_slot)});
-    out.forEach(l => l.sort((a, b) => a.t - b.t)); return out; });
-  const band = stacks.map(l => Math.max(0, ...l.map(x => x.length)) * size + (l.some(x => x.length) ? 6 : 0));
+  const end = Math.max(d.duration || 0, times.at(-1)), inner = W - left - right;
+  // Каждая голова стоит точно на времени смерти; если рядом уже занято, она уходит в следующий ряд
+  const place = t => Math.min(W - size / 2, Math.max(left + size / 2, left + t / end * inner));
+  const sides = d.teams.map(team => { const rows = [];
+    const l = team.flatMap(x => (x.death_details || []).map(v => ({t: v.game_time_s, who: x, by: every.find(y => y.player_slot === v.killer_player_slot)}))).sort((a, b) => a.t - b.t);
+    for (const v of l) { v.x = place(v.t); v.row = rows.findIndex(last => v.x - last >= size * .96); if (v.row < 0) v.row = rows.length; rows[v.row] = v.x; }
+    return {l, rows: rows.length}; });
+  const band = sides.map(q => q.rows * size + (q.rows ? 6 : 0));
   const top = Math.max(...points.map(p => p.v)), low = Math.min(...points.map(p => p.v)), step = [1, 2, 5, 10, 20, 50, 100].map(n => n * 1000).find(n => (top - low) / n <= 4) || 200000;
   const hi = Math.max(step, Math.ceil(top / step) * step), lo = Math.min(-step, Math.floor(low / step) * step), pad = size / 2;
   const x = t => left + t / end * inner, y = v => band[0] + pad + (hi - v) / (hi - lo) * height, bottom = band[0] + pad + height, H = bottom + pad + band[1] + 18;
   const ticks = []; for (let v = lo; v <= hi; v += step) ticks.push(v);
   const minutes = []; for (let t = 300 * Math.ceil(end / 2400); t < end - 40; t += 300 * Math.ceil(end / 2400)) minutes.push(t);
-  const icons = stacks.flatMap((l, side) => l.flatMap((col, i) => col.map((v, n) => ({...v, bin: i, x: left + (i + .5) * inner / bins, y: side ? H - 18 - (n + .5) * size : (n + .5) * size}))));
-  return {W, H, points, ticks, minutes, icons, stacks, bins, end, inner, left, x, y, top: band[0] + pad, bottom, lead: t => points.filter(p => p.t <= t).at(-1).v};
+  const icons = sides.flatMap((q, n) => q.l.map(v => ({...v, y: n ? H - 18 - (v.row + .5) * size : (v.row + .5) * size})));
+  return {W, H, points, ticks, minutes, icons, end, inner, left, x, y, top: band[0] + pad, bottom, lead: t => points.filter(p => p.t <= t).at(-1).v};
 }
 const shortNum = v => (v < 0 ? "−" : "") + (Math.abs(v) >= 1000 ? Math.abs(v) / 1000 + "k" : Math.abs(v));
 function flowChart(d) {
-  const f = flowLayout(d, 360, 31, 4, 15.2, 165);
+  const f = flowLayout(d, 360, 31, 4, 18, 165);
   if (!f) return null;
   const NS = "http://www.w3.org/2000/svg", make = (tag, props = {}, ...kids) => { const n = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(props)) n.setAttribute(k, v); n.append(...kids); return n; };
   const zero = f.y(0), line = f.points.map((p, i) => `${i ? "L" : "M"}${f.x(p.t).toFixed(1)} ${f.y(p.v).toFixed(1)}`).join(""), area = `${line}L${f.x(f.points.at(-1).t).toFixed(1)} ${zero}L${f.x(0)} ${zero}Z`;
-  const root = make("svg", {viewBox: `0 0 ${f.W} ${f.H.toFixed(1)}`, class: "flow", role: "img", "aria-label": "Перевес по душам и время смертей по ходу матча"});
+  const root = make("svg", {viewBox: `0 0 ${f.W} ${f.H.toFixed(1)}`, class: "flow", role: "img", "aria-label": tr("Перевес по душам и время смертей по ходу матча")});
   root.append(make("defs", {}, make("clipPath", {id: "above"}, make("rect", {x: 0, y: 0, width: f.W, height: zero})), make("clipPath", {id: "below"}, make("rect", {x: 0, y: zero, width: f.W, height: f.H - zero}))));
   for (const v of f.ticks) root.append(make("line", {x1: f.left, x2: f.W - 4, y1: f.y(v), y2: f.y(v), stroke: "#fff", "stroke-opacity": v ? .08 : .28}), make("text", {x: f.left - 5, y: f.y(v) + 3.5, "text-anchor": "end"}, shortNum(v)));
   for (const t of f.minutes) root.append(make("line", {x1: f.x(t), x2: f.x(t), y1: 0, y2: f.H - 16, stroke: "#fff", "stroke-opacity": .08}), make("text", {x: f.x(t), y: f.H - 4, "text-anchor": "middle"}, clock(t)));
-  const cursor = make("rect", {y: 0, width: f.inner / f.bins, height: f.H - 16, rx: 5, fill: "#fff", "fill-opacity": .11, visibility: "hidden"}); root.append(cursor);
+  const cursor = make("rect", {y: 0, width: 18, height: f.H - 16, rx: 5, fill: "#fff", "fill-opacity": .11, visibility: "hidden"}); root.append(cursor);
   for (const [clip, color] of [["above", INK.good], ["below", INK.bad]]) root.append(make("g", {"clip-path": `url(#${clip})`}, make("path", {d: area, fill: color, "fill-opacity": .3}), make("path", {d: line, fill: "none", stroke: color, "stroke-width": 3.2, "stroke-linejoin": "round", "stroke-linecap": "round"})));
   for (const i of f.icons) {
-    const h = d.hero(i.who.hero_id), src = heroSources(h).find(Boolean), own = i.who === d.self, dot = make("circle", {cx: i.x, cy: i.y, r: 7.2, fill: "#0f463c", stroke: own ? "#36e0b6" : "none", "stroke-width": 1.5}), letter = () => make("text", {x: i.x, y: i.y + 3, class: "letter"}, h.name[0]);
-    root.append(dot);
-    if (!src) { root.append(letter()); continue; }
-    const img = make("image", {href: src, x: i.x - 7.2, y: i.y - 7.2, width: 14.4, height: 14.4}); img.addEventListener("error", () => img.replaceWith(letter())); root.append(img);
+    const h = d.hero(i.who.hero_id), src = heroSources(h).find(Boolean), own = i.who === d.self, g = make("g", {class: "dead"});
+    const letter = () => make("text", {x: i.x, y: i.y + 3, class: "letter"}, h.name[0]);
+    g.append(make("title", {}, tr(`${h.name} погиб в ${clock(i.t)}`)), make("circle", {cx: i.x, cy: i.y, r: 8, fill: own ? "#1b8f76" : "#0f463c", stroke: own ? "#36e0b6" : "none", "stroke-width": 1.5}));
+    if (src) { const img = make("image", {href: src, x: i.x - 8, y: i.y - 8, width: 16, height: 16}); img.addEventListener("error", () => img.replaceWith(letter())); g.append(img); } else g.append(letter());
+    const cx = i.x + 5.2, cy = i.y + 5.2, k = 1.7;
+    g.append(make("circle", {cx, cy, r: 3.7, fill: "#d8392b", stroke: "#071d19", "stroke-width": .8}), make("path", {d: `M${cx - k} ${cy - k}l${2 * k} ${2 * k}m0 ${-2 * k}l${-2 * k} ${2 * k}`, stroke: "#fff", "stroke-width": 1.2, "stroke-linecap": "round"}));
+    root.append(g);
   }
   const high = f.points.reduce((a, b) => b.v > a.v ? b : a), low = f.points.reduce((a, b) => b.v < a.v ? b : a);
   const note = el("div", {class: "moment", "aria-live": "polite"}, [high.v > 0 ? `Самый большой отрыв: ${souls(high.v)} душ на ${Math.round(high.t / 60)}-й минуте. ` : "", low.v < 0 ? `Самое большое отставание: ${souls(-low.v)} душ на ${Math.round(low.t / 60)}-й минуте. ` : ""], "Коснитесь графика, чтобы увидеть, кто погиб.");
   const pick = e => {
-    const box = root.getBoundingClientRect(), i = Math.max(0, Math.min(f.bins - 1, Math.floor(((e.clientX - box.left) / box.width * f.W - f.left) / f.inner * f.bins)));
-    const from = i / f.bins * f.end, to = (i + 1) / f.bins * f.end, v = f.lead(to), fell = [...f.stacks[0][i], ...f.stacks[1][i]].sort((a, b) => a.t - b.t);
-    cursor.setAttribute("x", f.left + i * f.inner / f.bins); cursor.setAttribute("visibility", "visible");
-    note.replaceChildren(el("b", {}, `${clock(from)}–${clock(to)}`), v ? `, у ${v > 0 ? "союзников" : "врагов"} больше на ${souls(Math.abs(v))} душ. ` : ", души поровну. ",
-      ...(fell.length ? fell.flatMap((x, n) => [n ? "; " : "", el("b", {class: x.who.team === d.ours ? "bad" : "good", style: "color:currentColor"}, el("span", {class: x.who.team === d.ours ? "bad" : "good"}, d.hero(x.who.hero_id).name)), ` ${clock(x.t)}` + (x.by ? `, убил ${d.hero(x.by.hero_id).name}` : "")]) : ["Никто не погиб."]));
+    const box = root.getBoundingClientRect(), x = Math.min(f.W - 9, Math.max(f.left + 9, (e.clientX - box.left) / box.width * f.W)), time = q => Math.max(0, Math.min(f.end, (q - f.left) / f.inner * f.end));
+    const from = time(x - 9), to = time(x + 9), v = f.lead(to), fell = f.icons.filter(q => Math.abs(q.x - x) <= 9).sort((a, b) => a.t - b.t);
+    cursor.setAttribute("x", x - 9); cursor.setAttribute("visibility", "visible");
+    note.replaceChildren(...[el("b", {}, `${clock(from)}–${clock(to)}`), v ? `, у ${v > 0 ? "союзников" : "врагов"} больше на ${souls(Math.abs(v))} душ. ` : ", души поровну. ",
+      ...(fell.length ? fell.flatMap((x, n) => [n ? "; " : "", el("b", {class: x.who.team === d.ours ? "bad" : "good", style: "color:currentColor"}, el("span", {class: x.who.team === d.ours ? "bad" : "good"}, d.hero(x.who.hero_id).name)), ` погиб в ${clock(x.t)}` + (x.by ? ` (убил ${d.hero(x.by.hero_id).name})` : "")]) : ["Никто не погиб."])].map(tr));
   };
   root.addEventListener("pointerdown", pick); root.addEventListener("pointermove", e => { if (e.buttons || e.pointerType === "mouse") pick(e); });
-  return [el("h2", {}, "Ход матча"), el("div", {class: "panel", style: "padding:12px 8px 0"}, el("div", {class: "sub", style: "padding:0 4px 6px"}, "Погибли союзники"), root, el("div", {class: "sub", style: "padding:4px 4px 0"}, "Погибли враги"), note),
-    el("p", {class: "foot", style: "padding-top:10px"}, d.self ? `Линия: на сколько душ впереди союзники. Обведены смерти игрока ${d.self.name}.` : "Линия: на сколько душ впереди союзники.")];
+  return [el("h2", {}, "Ход матча"), el("div", {class: "panel", style: "padding:12px 8px 0"}, el("div", {class: "sub", style: "padding:0 4px 6px"}, "Смерти союзников"), root, el("div", {class: "sub", style: "padding:4px 4px 0"}, "Смерти врагов"), note),
+    el("p", {class: "foot", style: "padding-top:10px"}, "Голова с красным крестиком: этот герой умер в это время. Линия: на сколько душ впереди союзники." + (d.self ? ` Обведены смерти игрока ${d.self.name}.` : ""))];
 }
 
 /* ---------- Изменения, новости, карточки ---------- */
-const signed = n => (n >= 0 ? "+" : "−") + Math.abs(n).toFixed(1).replace(".", ",");
+const signed = n => (n >= 0 ? "+" : "−") + dec(Math.abs(n));
 function rankOnly() { const f = filters(); f.lastChild.remove(); return f; }
 async function getChanges() {
   const today = Math.floor(Date.now() / 864e5), week = today - 7;
@@ -815,7 +1267,7 @@ async function drawable(list) {
 // Посредник загружает картинку и возвращает номер готового сообщения с кнопкой на канал
 async function prepareCard(canvas, kind, again) {
   const body = new FormData();
-  body.append("initData", tg.initData); body.append("kind", kind);
+  body.append("initData", tg.initData); body.append("kind", kind); body.append("lang", lang);
   body.append("photo", await new Promise(ok => canvas.toBlob(ok, "image/jpeg", .92)), "card.jpg");
   const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 30000);
   const data = await fetch(SHARE, {method: "POST", body, signal: stop.signal}).then(r => r.json()).finally(() => clearTimeout(timer));
@@ -838,6 +1290,7 @@ async function cardBase() {
 }
 function round(x, l, t, w, h, r) { x.beginPath(); x.moveTo(l + r, t); x.arcTo(l + w, t, l + w, t + h, r); x.arcTo(l + w, t + h, l, t + h, r); x.arcTo(l, t + h, l, t, r); x.arcTo(l, t, l + w, t, r); x.closePath(); }
 function write(x, text, left, top, size, color, weight = 400, align = "center", family = SANS, width = 900) {
+  text = tr(text);
   x.textAlign = align; x.fillStyle = color;
   do { x.font = `${weight} ${size}px ${family}`; } while (x.measureText(text).width > width && (size -= 2) > 20);
   x.fillText(text, left, top);
@@ -873,7 +1326,7 @@ async function duelData(p) {
   const [heroes, steam, ga, gb] = await Promise.all([getHeroes(), load("/v1/players/steam", {account_ids: `${p.a.id},${p.b.id}`}).catch(() => []), getGames(p.a.id), getGames(p.b.id)]);
   if (!ga.length || !gb.length) return {missing: ga.length ? p.b.name : p.a.name};
   const a = ga.slice(0, 100), b = gb.slice(0, 100), mean = (l, k) => l.reduce((n, g) => n + g[k], 0) / l.length, wr = l => 100 * l.filter(g => g.win).length / l.length;
-  const rate = l => mean(l, "net_worth") / Math.max(1, mean(l, "match_duration_s") / 60), one = n => n.toFixed(1).replace(".", ",");
+  const rate = l => mean(l, "net_worth") / Math.max(1, mean(l, "match_duration_s") / 60), one = n => dec(n);
   const line = (title, x, y, show, less) => ({title, x: show(x), y: show(y), lead: show(x) === show(y) ? 0 : Math.sign(x - y) * (less ? -1 : 1)});
   const face = x => { const o = steam.find(y => y.account_id === x.id) || {}; return {...x, pics: [o.avatarfull, o.avatarmedium].filter(Boolean)}; };
   const by = l => { const m = new Map(); for (const g of l) m.set(g.hero_id, [...(m.get(g.hero_id) || []), g]); return m; }, ha = by(ga), hb = by(gb);
@@ -905,7 +1358,11 @@ async function matchCard(p) {
     for (const t of f.minutes) { x.fillStyle = "rgba(255,255,255,.1)"; x.fillRect(f.x(t), 0, 2, f.H - 18); }
     const path = () => { x.beginPath(); f.points.forEach((q, i) => x[i ? "lineTo" : "moveTo"](f.x(q.t), f.y(q.v))); };
     for (const [color, t, h] of [[INK.good, 0, f.y(0)], [INK.bad, f.y(0), f.H - f.y(0)]]) { x.save(); x.beginPath(); x.rect(0, t, f.W, h); x.clip(); path(); x.lineTo(f.x(f.points.at(-1).t), f.y(0)); x.lineTo(f.x(0), f.y(0)); x.closePath(); x.globalAlpha = .3; x.fillStyle = color; x.fill(); x.globalAlpha = 1; path(); x.strokeStyle = color; x.lineWidth = 8; x.lineJoin = x.lineCap = "round"; x.stroke(); x.restore(); }
-    for (const i of f.icons) face(x, pics.get(i.who), d.hero(i.who.hero_id).name, i.x, i.y, f.size / 2 - 1);
+    for (const i of f.icons) {
+      const q = f.size / 2 - 1, a = i.x + q * .66, b = i.y + q * .66, k = q * .2;
+      face(x, pics.get(i.who), d.hero(i.who.hero_id).name, i.x, i.y, q);
+      x.beginPath(); x.arc(a, b, q * .46, 0, 7); x.fillStyle = "#d8392b"; x.fill(); x.beginPath(); x.moveTo(a - k, b - k); x.lineTo(a + k, b + k); x.moveTo(a + k, b - k); x.lineTo(a - k, b + k); x.strokeStyle = "#fff"; x.lineWidth = Math.max(1.5, q * .15); x.lineCap = "round"; x.stroke();
+    }
     x.restore();
   }
   d.teams.forEach((team, n) => { const l = 78 + n * 474; write(x, n ? "Враги" : "Союзники", l, 672, 42, n ? INK.bad : INK.good, 800, "left", SERIF);
@@ -944,10 +1401,9 @@ async function finder(p, hint, pick) {
       onsubmit: e => { e.preventDefault(); input.blur(); set({query: input.value.trim()}); }}, input, el("button", {class: "act"}, "Найти")),
     !p.query ? empty(hint) : found.length ? people(found.slice(0, 20), pick) : empty("Никого не нашли. Проверьте ник или вставьте ссылку на профиль Steam.")];
 }
-async function getEnemies(id, days, history) {
-  const from = days ? (Math.floor(Date.now() / 864e5) - days) * 86400 : 0;
-  const [heroes, rows] = await Promise.all([getHeroes(), load("/v1/analytics/hero-counter-stats", {account_ids: id, same_lane_filter: false, min_matches: 1, min_unix_timestamp: from})]);
-  const played = history.filter(g => g.start_time >= from), mine = new Set(played.map(g => g.hero_id)), out = new Map();
+async function getEnemies(id, days, history, from = days ? (Math.floor(Date.now() / 864e5) - days) * 86400 : 0, to = 0) {
+  const [heroes, rows] = await Promise.all([getHeroes(), load("/v1/analytics/hero-counter-stats", {account_ids: id, same_lane_filter: false, min_matches: 1, min_unix_timestamp: from, ...(to ? {max_unix_timestamp: to - 1} : {})})]);
+  const played = history.filter(g => g.start_time >= from && (!to || g.start_time < to)), mine = new Set(played.map(g => g.hero_id)), out = new Map();
   let total = 0;
   for (const r of rows) {
     if (!mine.has(r.hero_id) || !heroes.has(r.enemy_hero_id)) continue;
@@ -969,7 +1425,7 @@ function rankInfo(id, rank, games, steam, ranks) {
   const tier = Math.floor(value / 10), step = value % 10, name = RANKS[tier - 1], n = step || 1;
   if (!name) return null;
   const pics = (ranks.find(x => x.tier === tier) || {}).images || {};
-  return {exact: Boolean(badge), name: badge ? `${name} ${["", "I", "II", "III", "IV", "V", "VI"][step] || ""}`.trim() : name,
+  return {badge, exact: Boolean(badge), name: badge ? `${name} ${["", "I", "II", "III", "IV", "V", "VI"][step] || ""}`.trim() : name,
     pics: [...(badge ? [pics[`subrank${n}_webp`], pics[`subrank${n}`]] : []), pics.large_webp, pics.large,
       rank && rank.badge ? `${API}/v1/players/${id}/rank/image?format=webp` : null,
       `https://assets.deadlock-api.com/images/ranks/rank${tier}/badge_lg_subrank${n}.webp`].filter(Boolean)};
@@ -984,7 +1440,7 @@ function rankView(...args) {
 const matchRow = (g, hero, who) => el("button", {class: "row", onclick: () => go("match", {id: g.match_id, game: g, owner: who.id, name: who.name})}, heroPic(hero),
   el("div", {}, el("div", {class: "name"}, kda(g)), el("div", {class: "sub"}, `${day(g.start_time)}, ${Math.round(g.match_duration_s / 60)} мин${g.brawl_score_team0 != null ? ", Street Brawl" : ""}`)),
   el("div", {class: "chip " + (g.win ? "good" : "bad")}, g.win ? "Победа" : "Поражение"));
-const average = (list, k) => (list.reduce((s, g) => s + g[k], 0) / list.length).toFixed(1).replace(".", ",");
+const average = (list, k) => (list.reduce((s, g) => s + g[k], 0) / list.length).toFixed(1).replace(".", lang === "en" ? "." : ",");
 const averageKda = list => ["player_kills", "player_deaths", "player_assists"].map(k => average(list, k)).join(" / ");
 const perMinute = list => num(list.reduce((s, g) => s + g.net_worth, 0) / Math.max(1, list.reduce((s, g) => s + g.match_duration_s, 0) / 60));
 async function person(p, who, own) {
@@ -1002,7 +1458,8 @@ async function person(p, who, own) {
     const shown = p.count || 20;
     body = [weekChart(games), panel(games.slice(0, shown).map(g => matchRow(g, heroes.get(g.hero_id), player))),
       games.length > shown ? el("button", {class: "soft", onclick: () => set({count: shown + 30})}, "Показать ещё") : null];
-  } else if (part === "mates") body = await matesView(p, who, own);
+  } else if (part === "growth") body = await growthView(p, {...who, name}, own, games, (rankInfo(who.id, rank, games, null, []) || {}).badge || 0);
+  else if (part === "mates") body = await matesView(p, who, own);
   else if (part === "enemies") {
     const span = p.span || "30", rows = await getEnemies(who.id, Number(span), games).catch(e => { console.error(e); return null; });
     const least = span === "30" ? 3 : 10, solid = rows ? rows.filter(e => e.n >= least).sort((a, b) => b.wr - a.wr || b.n - a.n) : [];
@@ -1037,7 +1494,9 @@ async function person(p, who, own) {
       own ? el("button", {class: "soft", onclick: () => go("friend", {me: player})}, "Сравнить с другом")
         : store.get("me") ? el("button", {class: "soft", onclick: () => go("duel", {a: {id: store.get("me").account_id, name: store.get("me").personaname}, b: player})}, "Сравнить со мной")
         : el("button", {class: "soft", onclick: () => go("friend", {me: player})}, "Сравнить с другим")) : null,
-    tabs([["heroes", "Герои"], ["matches", "Матчи"], ["enemies", "Враги"], ["mates", "Напарники"]], part, v => set({part: v})), body,
+    games.length >= 5 ? el("button", {class: "tile wide", style: "--a:#8a6428;--b:#453113;width:100%;margin-top:12px;min-height:76px", onclick: () => go("recap", {who: {...player, avatar: who.avatar}, span: recapSeason() ? "year" : "month"})},
+      el("div", {}, el("b", {}, recapSeason() ? `Итоги ${recapYear()} года` : "Итоги месяца"), el("div", {class: "sub"}, "Рекорды, герои и карточка для друзей"))) : null,
+    tabs([["heroes", "Герои"], ["matches", "Матчи"], ["growth", "Рост"], ["enemies", "Враги"], ["mates", "Напарники"]], part, v => set({part: v})), body,
     own ? el("button", {class: "back", style: "display:block;margin:18px auto 0", onclick: () => { saveMe(null); toast("Профиль убран"); openTab("me"); }}, "Сменить профиль") : null];
 }
 // Стандартные разделы приходят служебными именами вроде #Citadel_HeroBuilds_EarlyGame
@@ -1049,7 +1508,7 @@ function groupName(name) {
     if (key.includes(part)) return title;
   return "Предметы";
 }
-const times = n => n >= 1e6 ? (n / 1e6).toFixed(1).replace(".", ",") + " млн" : n >= 1e3 ? Math.round(n / 1e3) + " тыс." : String(n);
+const times = n => n >= 1e6 ? dec(n / 1e6) + " млн" : n >= 1e3 ? Math.round(n / 1e3) + " тыс." : String(n);
 function itemBlocks(rows, p, limit, total) {
   const chosen = p.slot || "";
   rows = rows.filter(r => !chosen || r.item.item_slot_type === chosen);
@@ -1069,6 +1528,253 @@ function abilityGrid(info, all) {
     el("p", {class: "foot", style: "padding-top:8px"}, "Точка: открыть способность. Цифра: улучшить за столько очков.")];
 }
 
+/* ---------- Итоги года и месяца ---------- */
+const DAY = 86400, today = () => Math.floor(Date.now() / 864e5) * DAY;
+const usual = g => g.brawl_score_team0 == null;
+const winrate = l => l.length ? 100 * l.filter(g => g.win).length / l.length : 0;
+const badgeName = b => `${RANKS[Math.floor(b / 10) - 1] || ""} ${["", "I", "II", "III", "IV", "V", "VI"][b % 10] || ""}`.trim();
+const recapYear = () => { const d = new Date(); return d.getMonth() ? d.getFullYear() : d.getFullYear() - 1; };
+const recapSeason = () => { const d = new Date(); return d.getMonth() === 0 || d.getMonth() === 11 && d.getDate() >= 15; };
+async function recapData(who, span) {
+  const y = recapYear(), year = span === "year", from = year ? Date.UTC(y, 0, 1) / 1000 : today() - 30 * DAY, to = year ? Date.UTC(y + 1, 0, 1) / 1000 : 0;
+  const title = year ? `Итоги ${y} года` : "Итоги месяца", range = {min_unix_timestamp: from, ...(to ? {max_unix_timestamp: to - 1} : {})};
+  const [heroes, all, found] = await Promise.all([getHeroes(), getGames(who.id), load("/v1/players/steam", {account_ids: who.id}).catch(() => [])]);
+  const games = all.filter(g => g.start_time >= from && (!to || g.start_time < to)), steam = found[0] || {};
+  const base = {title, year, who: {...who, pics: [steam.avatarfull, steam.avatarmedium, who.avatar].filter(Boolean)}, n: games.length};
+  if (games.length < 5) return {...base, few: true};
+  const [stats, mates, enemies] = await Promise.all([load("/v1/players/hero-stats", {account_ids: who.id, ...range}).catch(() => []),
+    load(`/v1/players/${who.id}/mate-stats`, range).catch(() => []), getEnemies(who.id, 0, all, from, to).catch(() => [])]);
+  const groups = new Map(); for (const g of games) groups.set(g.hero_id, [...(groups.get(g.hero_id) || []), g]);
+  const list = [...groups].map(([id, l]) => ({hero: heroes.get(id), n: l.length, wr: winrate(l)})).sort((a, b) => b.n - a.n), least = year ? 10 : 5;
+  const best = list.filter(x => x.n >= least && x !== list[0]).sort((a, b) => b.wr - a.wr)[0];
+  let run = 0, streak = 0; for (const g of games) { run = g.win ? run + 1 : 0; streak = Math.max(streak, run); }
+  const days = new Map(); for (const g of games) { const d = new Date(g.start_time * 1000).toDateString(); days.set(d, [...(days.get(d) || []), g]); }
+  const busy = [...days.values()].sort((a, b) => b.length - a.length)[0], record = games.reduce((a, b) => b.player_kills > a.player_kills ? b : a);
+  const ranked = games.filter(g => g.ranked_display_badge > 0), mate = mates.filter(m => m.mate_id && m.mate_id !== who.id && m.matches_played >= 3).sort((a, b) => b.matches_played - a.matches_played)[0];
+  const friend = mate ? (await load("/v1/players/steam", {account_ids: mate.mate_id}).catch(() => []))[0] : null;
+  return {...base, wins: games.filter(g => g.win).length, wr: winrate(games), hours: Math.round(games.reduce((s, g) => s + g.match_duration_s, 0) / 3600), love: list[0], best: best && best.wr >= 50 ? best : null, count: list.length,
+    foe: enemies.filter(e => e.n >= least && e.wr < 50).sort((a, b) => a.wr - b.wr)[0], streak, record, recordHero: heroes.get(record.hero_id), busy, kills: games.reduce((s, g) => s + g.player_kills, 0),
+    mvp: stats.reduce((s, x) => s + ((x.mvp_rank_counts || [])[0] || 0), 0), rank: ranked.length > 1 ? [ranked.at(-1).ranked_display_badge, ranked[0].ranked_display_badge] : null,
+    mate: friend ? {name: friend.personaname, pics: [friend.avatarmedium, friend.avatarfull], n: mate.matches_played, wr: 100 * mate.wins / mate.matches_played, id: mate.mate_id} : null};
+}
+async function recapCard(p) {
+  const d = await recapData(p.who, p.span); if (d.few) throw new Error("Мало матчей для итогов");
+  const rows = [["Любимый герой", d.love], ["Лучше всего побеждает", d.best], ["Самый неудобный враг", d.foe]].filter(r => r[1]);
+  const [avatar, ...pics] = await Promise.all([drawable(d.who.pics), ...rows.map(r => drawable(heroSources(r[1].hero)))]), [c, x] = await cardBase();
+  write(x, d.title, 540, 128, 82, "#f4ebd6", 800, "center", SERIF);
+  face(x, avatar, d.who.name, 540, 250, 88); x.lineWidth = 7; x.strokeStyle = "#36e0b6"; x.beginPath(); x.arc(540, 250, 95, 0, 7); x.stroke();
+  write(x, d.who.name, 540, 408, 62, "#f4ebd6", 800, "center", SERIF, 860);
+  const box = (l, t, w, h, v, label, col = "#f4ebd6") => { round(x, l, t, w, h, 34); x.fillStyle = "rgba(4,17,15,.5)"; x.fill(); write(x, v, l + w / 2, t + h * .56, 66, col, 700, "center", SANS, w - 26); write(x, label, l + w / 2, t + h * .84, 31, "#a6c6ba", 400, "center", SANS, w - 20); };
+  box(84, 442, 288, 152, num(d.n), "матчей"); box(396, 442, 288, 152, pct(d.wr, 0), "побед", INK[tone(d.wr)]); box(708, 442, 288, 152, num(d.hours), "часов в игре");
+  const step = rows.length > 2 ? 112 : 140;
+  rows.forEach(([label, r], i) => { const y = 670 + i * step; face(x, pics[i], r.hero.name, 134, y, 48); write(x, label, 206, y - 14, 30, "#a6c6ba", 400, "left"); write(x, r.hero.name, 206, y + 30, 46, "#f4ebd6", 700, "left", SANS, 430);
+    write(x, pct(r.wr, 0), 996, y + 6, 54, INK[tone(r.wr)], 700, "right"); write(x, matches(r.n), 996, y + 40, 28, "#a6c6ba", 400, "right"); });
+  box(84, 1012, 288, 152, num(d.streak), "побед подряд"); box(396, 1012, 288, 152, num(d.record.player_kills), "рекорд убийств"); box(708, 1012, 288, 152, d.mvp ? num(d.mvp) : num(d.kills), d.mvp ? "раз лучший в матче" : "убийств всего");
+  return c;
+}
+
+/* ---------- Тир-лист ---------- */
+const TIERS = [["S", 54, "#ff8671"], ["A", 51, "#ecc06a"], ["B", 48, "#4be3a4"], ["C", 0, "#8fb8d8"]];
+const splitTiers = meta => TIERS.map(([name, min, color], i) => ({name, min, color, list: meta.filter(m => m.wr >= min && (!i || m.wr < TIERS[i - 1][1]))}));
+const rankLabel = () => !filter.rank ? "все ранги" : filter.rank === "high" ? "Phantom и выше" : RANKS[filter.rank - 1];
+async function tiersCard() {
+  const tiers = splitTiers(await getMeta()).filter(t => t.list.length), pics = new Map(await Promise.all(tiers.flatMap(t => t.list).map(async m => [m, await drawable(heroSources(m.hero))]))), [c, x] = await cardBase();
+  write(x, "Тир-лист героев", 540, 142, 88, "#f4ebd6", 800, "center", SERIF); write(x, `${day(Date.now() / 1000)}, ${rankLabel()}, за ${filter.days} дней`, 540, 196, 34, "#a6c6ba");
+  let size = 104, per, tall; do { size -= 4; per = Math.floor(790 / size); tall = tiers.reduce((s, t) => s + Math.ceil(t.list.length / per) * size + 34, 0); } while (tall > 950 && size > 40);
+  let y = 232 + Math.max(0, (950 - tall) / 2);
+  for (const t of tiers) { const h = Math.ceil(t.list.length / per) * size + 18;
+    round(x, 84, y, 912, h, 30); x.fillStyle = "rgba(4,17,15,.5)"; x.fill(); round(x, 84, y, 96, h, 30); x.fillStyle = t.color; x.fill(); write(x, t.name, 132, y + h / 2 + 24, 68, "#04110f", 800, "center", SERIF);
+    t.list.forEach((m, i) => face(x, pics.get(m), m.hero.name, 196 + (i % per + .5) * size, y + 9 + (Math.floor(i / per) + .5) * size, size / 2 - 5)); y += h + 16; }
+  return c;
+}
+
+/* ---------- Угадай героя ---------- */
+// Загадка одна на всех и меняется в полночь по Киеву
+const quizDay = () => { const p = new Intl.DateTimeFormat("en-CA", {timeZone: "Europe/Kiev", year: "numeric", month: "2-digit", day: "2-digit"}).format(new Date()); return Date.parse(p) / 864e5; };
+const quizState = () => { const s = store.get("quiz") || {}, d = quizDay(); return s.day === d ? s : {day: d, tries: [], done: false, streak: s.done && s.won && s.day === d - 1 ? s.streak || 0 : 0}; };
+function saveQuiz(s) { store.set("quiz", s); if (cloud) cloud.setItem("quiz", JSON.stringify(s)); }
+async function quizData(d) {
+  const calm = {min_unix_timestamp: today() - 14 * DAY, min_average_badge: 0};
+  const [heroes, all, stats, every] = await Promise.all([getHeroes(), getAssets(), load("/v1/analytics/hero-stats", calm), load("/v1/analytics/item-stats", calm)]);
+  const ids = [...heroes.keys()].sort((a, b) => a - b); let seed = d * 2654435761 % 4294967296; seed = (seed ^ seed >>> 15) >>> 0;
+  const id = ids[seed % ids.length], hero = heroes.get(id), [own, pairs] = await Promise.all([load("/v1/analytics/item-stats", {...calm, hero_ids: id}), load("/v1/analytics/hero-counter-stats", {...calm, same_lane_filter: false})]);
+  const total = stats.reduce((s, r) => s + r.matches, 0) || 1, row = stats.find(r => r.hero_id === id), common = new Map(every.map(r => [r.item_id, r.matches / total]));
+  // Берём предметы, которые этот герой покупает заметно чаще остальных
+  const items = row ? own.filter(r => { const i = all.get(r.item_id); return i && i.type === "upgrade" && i.shopable && !i.disabled && r.matches / row.matches > .12; })
+    .map(r => ({item: all.get(r.item_id), lift: r.matches / row.matches / (common.get(r.item_id) || 1)})).sort((a, b) => b.lift - a.lift).slice(0, 4) : [];
+  const foes = pairs.filter(r => r.hero_id === id && r.matches_played >= MIN && heroes.has(r.enemy_hero_id)).map(r => ({hero: heroes.get(r.enemy_hero_id), wr: 100 * r.wins / r.matches_played})).sort((a, b) => a.wr - b.wr).slice(0, 3);
+  return {hero, heroes, row, total, items, foes};
+}
+
+/* ---------- Разбор матча ---------- */
+function matchStory(d, g, games) {
+  const out = [], add = (mood, text, tip) => out.push({mood, text, tip}), me = d.self, f = flowLayout(d, 360, 31, 4, 18, 165), min = t => Math.max(1, Math.round(t / 60));
+  if (f) {
+    const last = f.points.at(-1), sign = g.win ? 1 : -1, turn = f.points.findLastIndex(q => q.v * sign <= 0), high = f.points.reduce((a, b) => b.v * -sign > a.v * -sign ? b : a);
+    if (Math.abs(high.v) >= 5000 && high.v * sign < 0) add(g.win ? "good" : "bad", g.win ? `Камбэк: команда отставала на ${souls(Math.abs(high.v))} душ на ${min(high.t)}-й минуте и всё равно победила.` : `Команда вела на ${souls(Math.abs(high.v))} душ на ${min(high.t)}-й минуте, но упустила перевес.`,
+      g.win ? null : "Когда ведёте, берите цели на карте вместе и не деритесь поодиночке.");
+    if (last.v * sign > 0 && turn >= 0 && turn < f.points.length - 1) add(g.win ? "good" : "bad", turn ? `Перелом: после ${min(f.points[turn].t)}-й минуты ${g.win ? "союзники" : "враги"} вели по душам до конца.` : `${g.win ? "Союзники" : "Враги"} вели по душам с самого начала.`);
+    else if (last.v * sign < 0) add("mid", g.win ? "К концу матча у врагов было больше душ, но победа осталась за союзниками." : "К концу матча у союзников было больше душ, но матч проигран.");
+  }
+  const cluster = (times, span) => { let best = {n: 0}; times.forEach((t, i) => { let j = i; while (j < times.length && times[j] - t <= span) j++; if (j - i > best.n) best = {n: j - i, a: t, b: times[j - 1]}; }); return best; };
+  if (me) {
+    const deaths = (me.death_details || []).map(v => v.game_time_s).sort((a, b) => a - b), row = cluster(deaths, 300), by = new Map();
+    for (const v of me.death_details || []) { const k = d.list.find(y => y.player_slot === v.killer_player_slot); if (k) by.set(k, (by.get(k) || 0) + 1); }
+    const past = games.filter(x => x.hero_id === g.hero_id && x.match_id !== g.match_id && usual(x) === usual(g)).slice(0, 30), mean = k => past.reduce((s, x) => s + x[k], 0) / past.length;
+    if (past.length >= 5) {
+      const rate = g.net_worth / Math.max(1, g.match_duration_s / 60), norm = mean("net_worth") / Math.max(1, mean("match_duration_s") / 60), diff = 100 * (rate / norm - 1), dead = mean("player_deaths");
+      if (Math.abs(diff) >= 7) add(diff > 0 ? "good" : "bad", `Душ в минуту ${diff > 0 ? "больше" : "меньше"} обычного на этом герое: ${num(rate)}, в среднем ${num(norm)}.`, diff < 0 ? "Между драками забирайте волны и лагеря: душ было меньше обычного." : null);
+      if (Math.abs(me.d - dead) >= 2.5) add(me.d > dead ? "bad" : "good", `Смертей ${me.d > dead ? "больше" : "меньше"} обычного: ${me.d}, в среднем ${dec(dead)}.`, me.d > dead ? "Смертей было слишком много. Проверяйте карту, прежде чем идти вперёд." : null);
+    }
+    if (row.n >= 3) add("bad", `Тяжёлый отрезок: смертей ${row.n} с ${clock(row.a)} по ${clock(row.b)}.`, "После второй смерти подряд сбавьте темп: соберите души и вернитесь с командой.");
+    const top = [...by].sort((a, b) => b[1] - a[1])[0];
+    if (top && top[1] >= 3) add("bad", `Чаще всего убивал ${d.hero(top[0].hero_id).name}: ${top[1]} из ${me.d}.`, `Посмотрите контрпики и предметы против ${d.hero(top[0].hero_id).name}.`);
+    const kills = d.teams[0].reduce((s, x) => s + x.k, 0), part = kills ? 100 * (me.k + me.a) / kills : 0;
+    if (kills >= 10 && part >= 70) add("good", `Участие в ${pct(part, 0)} убийств команды.`); else if (kills >= 10 && part < 40) add("mid", `Участие только в ${pct(part, 0)} убийств команды.`, "Чаще подключайтесь к дракам: в убийствах команды вы участвовали редко.");
+    if (d.teams[0].length > 2 && me.damage && d.teams[0].every(x => x.damage <= me.damage)) add("good", `Больше всех урона в команде: ${num(me.damage)}.`);
+  }
+  const lost = cluster(d.teams[g.win ? 1 : 0].flatMap(x => (x.death_details || []).map(v => v.game_time_s)).sort((a, b) => a - b), 40);
+  if (lost.n >= 4) add(g.win ? "good" : "bad", g.win ? `Главный бой: врагов погибло ${lost.n} около ${clock(lost.a)}.` : `Проигранный бой: союзников погибло ${lost.n} около ${clock(lost.a)}.`);
+  return {lines: out.slice(0, 7), tip: (out.find(x => x.tip && x.mood === "bad") || out.find(x => x.tip) || {}).tip};
+}
+const storyView = s => s.lines.length ? [el("h2", {}, "Разбор матча"), el("div", {class: "panel story"}, s.lines.map(x => el("p", {class: x.mood}, el("span", {}, x.text)))),
+  s.tip ? el("div", {class: "frame tip"}, el("div", {class: "sub"}, "Что попробовать"), s.tip) : null] : null;
+
+/* ---------- Рост: ранг, сравнение, предметы ---------- */
+const stepOf = b => (Math.floor(b / 10) - 1) * 6 + Math.max(1, b % 10) - 1, badgeOf = s => (Math.floor(s / 6) + 1) * 10 + s % 6 + 1;
+const stepsText = n => `${n > 0 ? "+" : n < 0 ? "−" : ""}${Math.abs(n)} ${many(Math.abs(n), "ступень", "ступени", "ступеней")}`;
+function rankChart(points) {
+  const W = 360, H = 190, left = 74, right = 8, top = 12, low = 24, steps = points.map(q => q.s), lo = Math.min(...steps) - 1, hi = Math.max(...steps) + 1, a = points[0].t, b = points.at(-1).t;
+  const x = t => left + (b > a ? (t - a) / (b - a) : .5) * (W - left - right), y = s => top + (hi - s) / (hi - lo) * (H - top - low), NS = "http://www.w3.org/2000/svg";
+  const make = (tag, props = {}, ...kids) => { const n = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(props)) n.setAttribute(k, v); n.append(...kids); return n; };
+  const root = make("svg", {viewBox: `0 0 ${W} ${H}`, class: "flow", role: "img", "aria-label": tr("Как менялся ранг")}), wide = hi - lo > 9, gap = wide ? 6 : Math.ceil((hi - lo) / 5);
+  for (let s = Math.max(0, Math.ceil(lo)); s <= Math.min(65, hi); s++) if (wide ? s % 6 === 0 : (s - Math.max(0, lo)) % gap === 0)
+    root.append(make("line", {x1: left, x2: W - right, y1: y(s), y2: y(s), stroke: "#fff", "stroke-opacity": .1}), make("text", {x: left - 6, y: y(s) + 3.5, "text-anchor": "end"}, wide ? RANKS[Math.floor(s / 6)] : badgeName(badgeOf(s))));
+  for (const [t, anchor] of b > a ? [[a, "start"], [b, "end"]] : [[a, "middle"]]) root.append(make("text", {x: x(t), y: H - 6, "text-anchor": anchor}, day(t)));
+  const line = points.map((q, i) => i ? `H${x(q.t).toFixed(1)}V${y(q.s).toFixed(1)}` : `M${x(q.t).toFixed(1)} ${y(q.s).toFixed(1)}`).join("");
+  root.append(make("path", {d: `${line}V${H - low}H${x(a)}Z`, fill: "#36e0b6", "fill-opacity": .18}), make("path", {d: line, fill: "none", stroke: "#36e0b6", "stroke-width": 3, "stroke-linejoin": "round"}));
+  const dot = make("circle", {cx: x(b), cy: y(points.at(-1).s), r: 5, fill: "#f4ebd6"}); root.append(dot);
+  const note = el("div", {class: "moment", style: "min-height:34px", "aria-live": "polite"}, "Коснитесь графика, чтобы увидеть ранг в этот день.");
+  const pick = e => { const r = root.getBoundingClientRect(), at = (e.clientX - r.left) / r.width * W, q = points.reduce((m, n) => Math.abs(x(n.t) - at) < Math.abs(x(m.t) - at) ? n : m); dot.setAttribute("cx", x(q.t)); dot.setAttribute("cy", y(q.s)); note.replaceChildren(el("b", {}, badgeName(badgeOf(q.s))), ", " + day(q.t)); };
+  root.addEventListener("pointerdown", pick); root.addEventListener("pointermove", e => { if (e.buttons || e.pointerType === "mouse") pick(e); });
+  return el("div", {class: "panel", style: "padding:12px 8px 0"}, root, note);
+}
+const METRICS = [["Душ в минуту", "net_worth_per_min", num], ["Урон в минуту", "player_damage_per_min", num], ["Урон строениям в минуту", "boss_damage_per_min", num], ["Убийства", "kills", n => dec(n)], ["Помощь", "assists", n => dec(n)],
+  ["Смерти", "deaths", n => dec(n), true], ["Добито", "last_hits", num], ["Точность стрельбы", "accuracy", n => pct(100 * n, 0)]];
+async function growthView(p, who, own, games, badge) {
+  const view = p.grow || "rank", heroes = await getHeroes(), tier = Math.floor(badge / 10), band = tier ? {min_average_badge: tier * 10, max_average_badge: Math.min(116, tier * 10 + 9)} : {min_average_badge: 0};
+  const group = tier ? RANKS[tier - 1] : "Все ранги", head = tabs([["rank", "Ранг"], ["level", "Сравнение"], ["items", "Предметы"]], view, v => set({grow: v})), fair = games.filter(usual);
+  if (view === "rank") {
+    const span = p.term || "0", points = games.filter(g => g.ranked_display_badge > 0 && RANKS[Math.floor(g.ranked_display_badge / 10) - 1]).map(g => ({t: g.start_time, s: stepOf(g.ranked_display_badge)})).reverse();
+    const recent = points.filter(q => q.t >= Date.now() / 1000 - 30 * DAY), shown = span === "30" ? recent : points;
+    if (points.length < 2) return [head, empty("Для графика нужно хотя бы 2 рейтинговых матча.")];
+    const now = points.at(-1).s, peak = Math.max(...points.map(q => q.s));
+    return [head, el("dl", {class: "facts", style: "padding-top:0"}, fact("Сейчас", badgeName(badgeOf(now))), fact("Лучший", badgeName(badgeOf(peak))), fact("За 30 дней", recent.length > 1 ? stepsText(now - recent[0].s) : "нет игр")),
+      tabs([["0", "Всё время"], ["30", "30 дней"]], span, v => set({term: v})), shown.length > 1 ? rankChart(shown) : empty("За 30 дней рейтинговых матчей мало.")];
+  }
+  if (view === "level") {
+    const near = days => fair.filter(g => g.start_time >= today() - days * DAY), days = near(30).length >= 5 ? 30 : 90, count = new Map();
+    for (const g of near(days)) count.set(g.hero_id, (count.get(g.hero_id) || 0) + 1);
+    const options = [...count].filter(([, n]) => n >= 3).sort((a, b) => b[1] - a[1]);
+    if (!options.length) return [head, empty("За 90 дней нет героя, на котором сыграно хотя бы 3 матча.")];
+    const id = count.get(p.vs) >= 3 ? p.vs : options[0][0], when = {hero_ids: id, min_unix_timestamp: today() - days * DAY};
+    const [mine, rest] = await Promise.all([load("/v1/analytics/player-stats/metrics", {...when, account_ids: who.id}), load("/v1/analytics/player-stats/metrics", {...when, ...band})]);
+    const rows = METRICS.map(([title, key, show, less]) => { const a = (mine[key] || {}).avg, b = (rest[key] || {}).avg; return a == null || b == null ? null : {title, a: show(a), b: show(b), gain: b ? (a / b - 1) * (less ? -1 : 1) : 0}; }).filter(Boolean);
+    const select = el("select", {"aria-label": "Герой", onchange: e => set({vs: Number(e.target.value)})}, options.map(([h, n]) => el("option", {value: h}, `${heroes.get(h).name}, ${matches(n)}`))); select.value = String(id);
+    const strong = rows.reduce((a, b) => b.gain > a.gain ? b : a), weak = rows.reduce((a, b) => b.gain < a.gain ? b : a), lead = x => Math.abs(x.gain) < .04 ? 0 : Math.sign(x.gain);
+    return [head, el("div", {class: "filters", style: "padding:0 0 12px"}, el("label", {}, select)),
+      el("div", {class: "pair", style: "margin:0 0 12px"}, strong.gain >= .04 ? el("div", {class: "frame"}, el("div", {class: "sub"}, "Сильная сторона"), el("b", {}, strong.title)) : null, weak.gain <= -.04 ? el("div", {class: "frame"}, el("div", {class: "sub"}, "Стоит подтянуть"), el("b", {}, weak.title)) : null),
+      panel(el("div", {class: "duel"}, el("b", {}, own ? "Вы" : who.name), el("div", {class: "sub"}, "в среднем за матч"), el("b", {}, group)), rows.map(x => el("div", {class: "duel"}, el("div", {class: "name " + ["bad", "", "good"][lead(x) + 1]}, x.a), el("div", {class: "sub"}, x.title), el("div", {class: "name"}, x.b)))),
+      el("p", {class: "foot", style: "padding-top:10px"}, `Тот же герой за ${days} дней. Справа среднее в матчах уровня: ${group}. Зелёным отмечено, где лучше среднего, красным, где хуже.`)];
+  }
+  const played = fair.filter(g => g.start_time >= today() - 90 * DAY);
+  if (played.length < 20) return [head, empty("Нужно хотя бы 20 матчей за 90 дней, иначе выводы о предметах будут случайными.")];
+  const [all, mine, rest] = await Promise.all([getAssets(), load("/v1/analytics/item-stats", {account_ids: who.id, min_matches: 8, min_unix_timestamp: today() - 90 * DAY}), load("/v1/analytics/item-stats", {...band, min_unix_timestamp: today() - 30 * DAY})]);
+  // Дорогие предметы чаще покупают в уже выигранных матчах, поэтому сравниваем с тем же предметом у других игроков
+  const others = new Map(rest.filter(r => r.matches >= MIN).map(r => [r.item_id, 100 * r.wins / r.matches])), norm = winrate(played);
+  const rows = mine.filter(r => { const i = all.get(r.item_id); return i && i.type === "upgrade" && i.shopable && others.has(r.item_id); }).map(r => { const wr = 100 * r.wins / r.matches, other = others.get(r.item_id); return {item: all.get(r.item_id), n: r.matches, wins: r.wins, wr, other, gain: (wr - norm - other + 50) * r.matches / (r.matches + 20)}; }).sort((a, b) => b.gain - a.gain);
+  const row = x => el("div", {class: "row"}, itemPic(x.item), el("div", {}, el("div", {class: "name"}, x.item.name), el("div", {class: "sub"}, `побед ${x.wins} из ${x.n}`), el("div", {class: "sub"}, `у других ${pct(x.other, 0)}`)), wrBox(x.wr, 0, true));
+  const good = rows.filter(x => x.gain >= 1).slice(0, 7), bad = rows.filter(x => x.gain <= -1).slice(-7).reverse();
+  return [head, good.length ? [el("h2", {style: "padding-top:8px"}, "С ними побед больше"), panel(good.map(row))] : null, bad.length ? [el("h2", {}, "С ними побед меньше"), panel(bad.map(row))] : null, good.length || bad.length ? null : empty("Пока ни один предмет не выделяется."),
+    el("p", {class: "foot"}, `За 90 дней, от 8 покупок. Обычный винрейт: ${pct(norm, 0)}. Учтено, что дорогие предметы чаще покупают в уже выигранных матчах. Это подсказка, а не приговор предмету.`)];
+}
+
+/* ---------- Рейтинг канала ---------- */
+async function askServer(action, extra = {}) {
+  const body = new FormData(); body.append("initData", inTg ? tg.initData : ""); body.append("action", action);
+  for (const [k, v] of Object.entries(extra)) body.append(k, String(v));
+  const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 20000);
+  const data = await fetch(SHARE, {method: "POST", body, signal: stop.signal}).then(r => r.json()).finally(() => clearTimeout(timer));
+  if (data.error) throw new Error(data.error);
+  return data;
+}
+async function boardRows(ids) {
+  if (!ids.length) return [];
+  const list = ids.join(","), [steam, ranks, week, art] = await Promise.all([load("/v1/players/steam", {account_ids: list}), load("/v1/players/rank", {account_ids: list}).catch(() => []),
+    load("/v1/players/hero-stats", {account_ids: list, min_unix_timestamp: today() - 7 * DAY}).catch(() => []), load("/v1/assets/ranks").catch(() => [])]);
+  const badge = new Map(ranks.map(r => [r.account_id, r.badge || 0])), points = new Map(ranks.map(r => [r.account_id, (r.last_match || {}).player_rank_final_flat_progress || 0])), sum = new Map();
+  for (const r of week) { const s = sum.get(r.account_id) || {n: 0, wins: 0}; s.n += r.matches_played; s.wins += r.wins; sum.set(r.account_id, s); }
+  return steam.map(s => { const b = badge.get(s.account_id) || 0, w = sum.get(s.account_id) || {n: 0, wins: 0}, pics = (art.find(x => x.tier === Math.floor(b / 10)) || {}).images || {};
+    return {id: s.account_id, name: s.personaname, pics: [s.avatarmedium, s.avatarfull], badge: b, points: points.get(s.account_id) || 0, ...w, wr: w.n ? 100 * w.wins / w.n : 0, art: [pics[`subrank${b % 10 || 1}_webp`], pics[`subrank${b % 10 || 1}`], pics.large_webp].filter(Boolean)}; });
+}
+
+Object.assign(screens, {
+  async recap(p) {
+    const me = store.get("me"), who = p.who || {id: me.account_id, name: me.personaname, avatar: me.avatarfull}, span = p.span || "year", d = await recapData(who, span);
+    const head = [back(), el("h1", {}, d.title), tabs([["year", `${recapYear()} год`], ["month", "30 дней"]], span, v => set({span: v}))];
+    if (d.few) return [...head, empty("За это время в базе меньше 5 матчей, итоги подводить рано."), footer()];
+    const line = (label, r) => r ? el("button", {class: "row", onclick: () => go("hero", {id: r.hero.id})}, heroPic(r.hero), el("div", {}, el("div", {class: "sub"}, label), el("div", {class: "name"}, r.hero.name), el("div", {class: "sub"}, matches(r.n))), wrBox(r.wr, 0, true)) : null;
+    const avatar = picture(d.who.pics, d.who.name);
+    return [...head, el("div", {class: "frame who"}, ring(d.wr, avatar, "", Math.max(.03, d.wr / 100)), el("h1", {}, d.who.name), el("div", {class: "big"}, el("span", {class: "num " + tone(d.wr)}, pct(d.wr, 0)), el("span", {}, `побед за ${matches(d.n)}`))),
+      el("button", {class: "act", style: "width:100%;margin-top:12px", onclick: () => go("card", {kind: "recap", recap: {who, span}})}, "Поделиться итогами"),
+      el("dl", {class: "facts"}, fact("Часов в игре", num(d.hours)), fact("Побед подряд", num(d.streak)), fact("Убийств всего", num(d.kills)), fact("Героев", num(d.count)), fact("Рекорд убийств", num(d.record.player_kills)), fact("MVP матча", num(d.mvp))),
+      el("h2", {}, "Герои"), panel(line("Любимый герой", d.love), line("Лучше всего побеждает", d.best), line("Самый неудобный враг", d.foe)),
+      el("h2", {}, "Особые моменты"), panel(
+        el("button", {class: "row", onclick: () => go("match", {id: d.record.match_id, game: d.record, owner: who.id, name: who.name})}, heroPic(d.recordHero), el("div", {}, el("div", {class: "sub"}, "Самый боевой матч"), el("div", {class: "name"}, kda(d.record)), el("div", {class: "sub"}, day(d.record.start_time))), el("div", {class: "chip " + (d.record.win ? "good" : "bad")}, d.record.win ? "Победа" : "Поражение")),
+        el("div", {class: "row plain"}, el("div", {}, el("div", {class: "sub"}, "Самый долгий день"), el("div", {class: "name"}, `${day(d.busy[0].start_time)}, ${matches(d.busy.length)}`)), el("div", {class: "num " + tone(winrate(d.busy))}, pct(winrate(d.busy), 0))),
+        d.rank ? el("div", {class: "row plain"}, el("div", {}, el("div", {class: "sub"}, "Ранг в начале и сейчас"), el("div", {class: "name"}, `${badgeName(d.rank[0])} → ${badgeName(d.rank[1])}`))) : null,
+        d.mate ? el("button", {class: "row", onclick: () => go("player", {id: d.mate.id, name: d.mate.name, avatar: d.mate.pics[1]})}, picture(d.mate.pics, d.mate.name), el("div", {}, el("div", {class: "sub"}, "Главный напарник"), el("div", {class: "name"}, d.mate.name), el("div", {class: "sub"}, `вместе ${matches(d.mate.n)}`)), wrBox(d.mate.wr, 0, true)) : null),
+      el("p", {class: "foot"}, "Считаются матчи, которые есть в открытой базе. Самые старые могли в неё не попасть."), footer()];
+  },
+  async tiers() {
+    const tiers = splitTiers(await getMeta());
+    return [back(), el("h1", {}, "Тир-лист"), filters(), tiers.some(t => t.list.length) ? [el("button", {class: "soft", style: "margin:10px 0 14px", onclick: () => go("card", {kind: "tiers"})}, "Картинка для друзей"),
+      tiers.filter(t => t.list.length).map(t => el("section", {class: "tier", style: `--c:${t.color}`}, el("b", {}, t.name), el("div", {}, t.list.map(m => el("button", {"aria-label": `${m.hero.name}, побед ${pct(m.wr)}`, onclick: () => go("hero", {id: m.hero.id})}, heroPic(m.hero), pct(m.wr, 0)))))),
+      el("p", {class: "foot"}, "Место зависит только от винрейта: S от 54%, A от 51%, B от 48%, C ниже.")] : empty(FEW), footer()];
+  },
+  async quiz() {
+    const s = quizState(), d = await quizData(s.day), left = 6 - s.tries.length, r = d.row;
+    const hints = [["Как выступает", r ? `Винрейт ${pct(100 * r.wins / r.matches)}, выбирают в ${pct(1200 * r.matches / d.total, 0)} матчей` : "Почти не играют"],
+      ["Любимые предметы", el("div", {class: "loot", style: "padding:6px 0 0"}, d.items.map(i => itemPic(i.item)))],
+      ["Кто ему неудобен", el("div", {class: "faces"}, d.foes.map(f => el("div", {}, heroPic(f.hero), f.hero.name)))],
+      ["Убийства, смерти, помощь", r ? ["kills", "deaths", "assists"].map(k => dec(r["total_" + k] / r.matches)).join(" / ") : "нет данных"],
+      ["Первая буква", d.hero.name[0]], ["Силуэт", el("div", {class: "shade"}, heroPic(d.hero, true))]];
+    const marks = s.tries.map(id => id === d.hero.id ? "🟩" : "🟥").join("");
+    const guess = id => { s.tries.push(id); if (id === d.hero.id) Object.assign(s, {done: true, won: true, streak: s.streak + 1}); else if (s.tries.length >= 6) Object.assign(s, {done: true, won: false, streak: 0}); else toast("Мимо! Есть новая подсказка"); saveQuiz(s); if (inTg && tg.HapticFeedback) tg.HapticFeedback.notificationOccurred(id === d.hero.id ? "success" : "error"); render(s.done); };
+    const share = () => tgLink(`https://t.me/share/url?url=${encodeURIComponent(CHANNEL)}&text=${encodeURIComponent(`${tr("Угадай героя Deadlock")}, ${day(s.day * DAY)}: ${s.won ? s.tries.length : "X"}/6\n${marks}`)}`);
+    if (s.done) return [back(), el("h1", {}, s.won ? "Угадали!" : "Не угадали"), el("button", {class: "star", onclick: () => go("hero", {id: d.hero.id})}, heroPic(d.hero, true), el("div", {}, el("div", {}, "Герой дня"), el("div", {class: "title"}, d.hero.name), el("div", {}, s.won ? `Попыток: ${s.tries.length} из 6` : "Попытки закончились"))),
+      el("p", {class: "verdict", style: "font-size:30px;letter-spacing:3px"}, marks), s.streak > 1 ? el("p", {class: "verdict"}, `Дней подряд: ${s.streak}`) : null, el("button", {class: "act", style: "width:100%;margin-top:14px", onclick: share}, "Поделиться результатом"), el("p", {class: "verdict"}, "Новая загадка завтра."), footer()];
+    return [back(), el("h1", {}, "Угадай героя"), el("p", {class: "sub", style: "font-size:17px;padding-bottom:12px"}, `Осталось попыток: ${left}. Каждая ошибка открывает подсказку.`),
+      panel(hints.slice(0, s.tries.length + 1).map(([t, v]) => el("div", {class: "hint"}, el("div", {class: "sub"}, t), typeof v === "string" ? el("div", {class: "name"}, v) : v))), el("h2", {}, "Кто это?"),
+      el("div", {class: "pickers"}, [...d.heroes.values()].sort((a, b) => a.name.localeCompare(b.name)).map(h => el("button", {...(s.tries.includes(h.id) ? {disabled: ""} : {}), onclick: () => guess(h.id)}, heroPic(h), h.name))), footer()];
+  },
+  async board(p) {
+    const me = store.get("me"), sort = p.sort || "rank", head = [back(), el("h1", {}, "Рейтинг канала")];
+    if (!inTg) return [...head, empty("Рейтинг открывается только внутри Telegram."), channel(), footer()];
+    let data; try { data = p.data || (p.data = await askServer("board")); }
+    catch (e) { console.error(e); return [...head, empty(["no_db", "bad_photo"].includes(e.message) ? "Рейтинг ещё не включён. Загляните позже." : e.message === "bad_user" ? "Закройте приложение и откройте его снова." : "Рейтинг не загрузился. Попробуйте позже."), footer()]; }
+    const rows = await boardRows(data.ids), act = (action, done) => async e => { e.target.disabled = true; try { await askServer(action, action === "join" ? {account_id: me.account_id} : {}); p.data = null; toast(done); render(); } catch (x) { console.error(x); toast("Не вышло, попробуйте ещё раз"); e.target.disabled = false; } };
+    const list = sort === "rank" ? rows.sort((a, b) => b.badge - a.badge || b.points - a.points) : rows.filter(r => r.n >= 10).sort((a, b) => b.wr - a.wr || b.n - a.n);
+    return [...head, el("p", {class: "sub", style: "font-size:17px;padding-bottom:12px"}, "Читатели Deadlock News, которые сами решили участвовать."),
+      data.me ? null : me ? [el("button", {class: "act", style: "width:100%", onclick: act("join", "Вы в рейтинге")}, `Участвовать как ${me.personaname}`), el("p", {class: "foot", style: "padding:8px 4px 6px"}, "Все увидят ваш ник Steam, ранг и винрейт за неделю. Выйти можно в любой момент.")]
+        : el("button", {class: "act", style: "width:100%", onclick: () => openTab("me")}, "Сначала сохраните профиль"),
+      tabs([["rank", "По рангу"], ["week", "Лучшие за неделю"]], sort, v => set({sort: v})),
+      list.length ? panel(list.slice(0, 100).map((r, i) => el("button", {class: "row four" + (r.id === data.me ? " own" : ""), onclick: () => go("player", {id: r.id, name: r.name, avatar: r.pics[1]})}, el("div", {class: "num mid"}, String(i + 1)), picture(r.pics, r.name),
+        el("div", {}, el("div", {class: "name"}, r.name), el("div", {class: "sub"}, sort === "rank" ? r.badge ? badgeName(r.badge) : "без ранга" : `побед ${r.wins} из ${r.n}`)), sort === "rank" ? r.art.length ? picture(r.art, "", "medal") : null : wrBox(r.wr, 0, true)))) : empty(sort === "rank" ? "Пока никого. Станьте первым." : "За неделю никто не сыграл 10 матчей."),
+      data.me ? el("button", {class: "back", style: "display:block;margin:14px auto 0", onclick: act("leave", "Вы вышли из рейтинга")}, "Выйти из рейтинга") : null, footer()];
+  }
+});
+
 /* ---------- Навигация ---------- */
 const ICONS = {
   home: ["Главная", "M4 11l8-7 8 7v9h-5v-6H9v6H4z"],
@@ -1085,7 +1791,7 @@ function openTab(tab, params) { stack = [{screen: tab, ...params}]; tick(); rend
 async function render(moved) {
   const mine = ++turn, p = here();
   if (inTg) stack.length > 1 ? tg.BackButton.show() : tg.BackButton.hide();
-  $("nav").replaceChildren(...Object.entries(ICONS).map(([id, [label, d]]) =>
+  $("nav").setAttribute("aria-label", tr("Разделы")); $("nav").replaceChildren(...Object.entries(ICONS).map(([id, [label, d]]) =>
     el("button", {"aria-current": stack[0].screen === id ? "page" : null, onclick: () => openTab(id)}, svg("0 0 24 24", ["path", {d}]), label)));
   const wait = setTimeout(() => { if (mine === turn) { app.replaceChildren(el("div", {class: "wait", role: "status", "aria-label": "Загружаю"}), el("div", {class: "wait"}), el("div", {class: "wait"})); scrollTo(0, 0); } }, 300);
   let view;
@@ -1109,6 +1815,8 @@ if (cloud && !favs.heroes.length && !favs.builds.length) cloud.getItem("favs", (
   if (error || !value) return;
   try { Object.assign(favs, JSON.parse(value)); store.set("favs", favs); if (here().screen === "home") render(); } catch { /* запись повреждена */ }
 });
+if (cloud && !store.get("quiz")) cloud.getItem("quiz", (error, value) => { try { if (!error && value) store.set("quiz", JSON.parse(value)); } catch { /* запись повреждена */ } });
+if (cloud && !store.get("lang")) cloud.getItem("lang", (error, value) => { if (!error && LOCALE[value] && value !== lang) setLang(value); });
 if (cloud && !store.get("me")) cloud.getItem("me", (error, value) => {
   if (error || !value) return;
   try { store.set("me", JSON.parse(value)); if (["home", "me"].includes(here().screen)) render(); } catch { /* запись повреждена */ }
