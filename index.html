@@ -259,6 +259,15 @@ function setLang(v) { lang = v; document.documentElement.lang = v; store.set("la
 /* ---------- Перевод ---------- */
 // Каждая строка: русский, украинский, английский. {} заменяет любую подстановку
 const WORDS = [
+["Минутку…", "Хвилинку…", "One moment…"],
+["Готово, смотрите чат с ботом", "Готово, дивіться чат із ботом", "Done, check the chat with the bot"],
+["Разборы отключены", "Розбори вимкнено", "Reviews are off"],
+["🔔 Разборы включены", "🔔 Розбори увімкнено", "🔔 Reviews are on"],
+["🔔 Разбор после каждой игры", "🔔 Розбір після кожної гри", "🔔 A review after every game"],
+["Бот присылает их в чат через 10–20 минут после матча.", "Бот надсилає їх у чат через 10–20 хвилин після матчу.", "The bot sends them to the chat 10–20 minutes after a match."],
+["Бот сам пришлёт результат и сравнит вас с топ-игроками на этом герое.", "Бот сам надішле результат і порівняє вас із топгравцями на цьому герої.", "The bot sends your result and compares you with top players on that hero."],
+["Отключить", "Вимкнути", "Turn off"],
+["Включить", "Увімкнути", "Turn on"],
 ["Оружие", "Зброя", "Weapon"],
 ["Живучесть", "Живучість", "Vitality"],
 ["Дух", "Дух", "Spirit"],
@@ -1494,6 +1503,7 @@ async function person(p, who, own) {
       own ? el("button", {class: "soft", onclick: () => go("friend", {me: player})}, "Сравнить с другом")
         : store.get("me") ? el("button", {class: "soft", onclick: () => go("duel", {a: {id: store.get("me").account_id, name: store.get("me").personaname}, b: player})}, "Сравнить со мной")
         : el("button", {class: "soft", onclick: () => go("friend", {me: player})}, "Сравнить с другим")) : null,
+    own ? bellView(who) : null,
     games.length >= 5 ? el("button", {class: "tile wide", style: "--a:#8a6428;--b:#453113;width:100%;margin-top:12px;min-height:76px", onclick: () => go("recap", {who: {...player, avatar: who.avatar}, span: recapSeason() ? "year" : "month"})},
       el("div", {}, el("b", {}, recapSeason() ? `Итоги ${recapYear()} года` : "Итоги месяца"), el("div", {class: "sub"}, "Рекорды, герои и карточка для друзей"))) : null,
     tabs([["heroes", "Герои"], ["matches", "Матчи"], ["growth", "Рост"], ["enemies", "Враги"], ["mates", "Напарники"]], part, v => set({part: v})), body,
@@ -1708,6 +1718,37 @@ async function askServer(action, extra = {}) {
   if (data.error) throw new Error(data.error);
   return data;
 }
+// Разбор после каждой игры: состояние хранит сервер, здесь только кнопка
+let bell = null;
+function bellView(who) {
+  if (!inTg) return null;
+  const box = el("div", {class: "frame bell", style: "margin-top:12px"});
+  const ask = () => new Promise(ok => tg.requestWriteAccess ? tg.requestWriteAccess(ok) : ok(true));
+  const act = on => async e => {
+    e.target.disabled = true; e.target.textContent = tr("Минутку…");
+    try {
+      if (on && !await ask()) throw new Error("no_access");
+      bell = await askServer(on ? "watch" : "unwatch", on ? {account_id: who.id, lang} : {lang});
+      toast(on ? "Готово, смотрите чат с ботом" : "Разборы отключены");
+    } catch (x) { console.error(x); toast(x.message === "no_access" ? "Разрешите боту писать вам" : "Не вышло, попробуйте ещё раз"); }
+    draw();
+  };
+  const draw = () => {
+    const on = bell.watch === who.id;
+    box.replaceChildren(el("div", {class: "name"}, on ? "🔔 Разборы включены" : "🔔 Разбор после каждой игры"), el("div", {class: "sub"}, on ? "Бот присылает их в чат через 10–20 минут после матча." : "Бот сам пришлёт результат и сравнит вас с топ-игроками на этом герое."),
+      el("button", {class: on ? "soft" : "act", style: "width:100%;margin-top:10px", onclick: act(!on)}, on ? "Отключить" : "Включить"));
+  };
+  if (bell) draw(); else askServer("watch_state").then(d => { bell = d; draw(); }, () => box.remove());
+  return box;
+}
+// Кнопка «Полный разбор» в сообщении бота открывает сразу нужный матч
+async function openLinked() {
+  const q = new URLSearchParams(location.search), match = Number(q.get("match")), owner = Number(q.get("owner"));
+  if (!match || !owner) return;
+  const [games, found] = await Promise.all([getGames(owner), load("/v1/players/steam", {account_ids: owner}).catch(() => [])]), steam = found[0] || {}, game = games.find(g => g.match_id === match);
+  if (stack.length > 1 || here().screen !== "home") return;      // человек уже сам куда-то перешёл
+  if (game) go("match", {id: match, game, owner, name: steam.personaname || ""}); else go("player", {id: owner, name: steam.personaname, avatar: steam.avatarfull});
+}
 async function boardRows(ids) {
   if (!ids.length) return [];
   const list = ids.join(","), [steam, ranks, week, art] = await Promise.all([load("/v1/players/steam", {account_ids: list}), load("/v1/players/rank", {account_ids: list}).catch(() => []),
@@ -1808,9 +1849,11 @@ async function render(moved) {
 }
 if (inTg) {
   tg.ready(); tg.expand(); tg.BackButton.onClick(goBack);
+  if (tg.initData) askServer("open").catch(() => {});      // счётчик посещений
   if (tg.isVersionAtLeast("6.1")) { tg.setHeaderColor("#0a3a32"); tg.setBackgroundColor("#04110f"); }
 }
 render();
+openLinked().catch(console.error);
 if (cloud && !favs.heroes.length && !favs.builds.length) cloud.getItem("favs", (error, value) => {
   if (error || !value) return;
   try { Object.assign(favs, JSON.parse(value)); store.set("favs", favs); if (here().screen === "home") render(); } catch { /* запись повреждена */ }
